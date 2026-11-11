@@ -1,7 +1,6 @@
 import { defineConfig } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";
 import perfectionist from "eslint-plugin-perfectionist";
-import tsparser from "@typescript-eslint/parser";
 
 export default defineConfig([
   ...obsidianmd.configs.recommended,
@@ -11,8 +10,11 @@ export default defineConfig([
       perfectionist,
     },
     languageOptions: {
-      parser: tsparser,
-      parserOptions: { project: "./tsconfig.json" },
+      parserOptions: {
+        projectService: {
+          allowDefaultProject: ["eslint.config.*"],
+        },
+      },
     },
     rules: {
       // Disable specific @typescript-eslint rules
