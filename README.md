@@ -111,7 +111,7 @@ The plugin provides the following commands, accessible via the command palette o
 
 ### File Operations
 - **Delete current file and navigate to next note** - Deletes the active file and navigates to the next file
-- **Move current file and navigate to next note** - Opens the move dialog for the current file, then navigates to the next file
+- **Move current file or import an external file** - Moves an active vault file to a selected folder and navigates to the next file, or imports an outside file.
 - **Move parent folder and navigate to next note** - Opens a destination picker for the active note's parent folder, then navigates to the next note
 
 ### Navigation

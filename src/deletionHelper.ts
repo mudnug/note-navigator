@@ -77,6 +77,15 @@ export class DeletionHelper {
 		return new ConfirmationDialog(this.app, header, sections).show();
 	}
 
+	async confirmExternalFileTrash(file: TFile): Promise<boolean> {
+		const header = `Import "${file.name}" and move the original to trash?`;
+		const sections = [
+			new ConfirmationSection('The original file will be moved to trash after the vault copy is created:', [file.path])
+		];
+
+		return new ConfirmationDialog(this.app, header, sections, 'Move to trash').show();
+	}
+
 	async confirmDeletionForEmptyFolder(folder: TFolder): Promise<boolean> {
 		const header = `The folder "${folder.name}" is now empty after moving its contents. Delete it?`;
 

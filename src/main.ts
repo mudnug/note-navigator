@@ -1,20 +1,23 @@
-import { Notice, Plugin, TFile, App, Editor, TFolder, SuggestModal, TAbstractFile, Vault, EventRef } from 'obsidian';
+import { Notice, Plugin, TFile, App, Editor, TFolder, TAbstractFile, Vault, EventRef } from 'obsidian';
 
 export type WorkspaceWithConfigChange = App['workspace'] & {
 	on(name: 'config-change', callback: () => void): EventRef;
 };
 
 import { DeletionHelper } from './deletionHelper';
+import { ExternalFileImporter } from './externalFileImporter';
 import { FileHelper } from './fileHelper';
 import { ProtectedFolderIcons } from './protectedFolderIcons';
 import { scrollToEndAndBeyond } from './scrollHelper';
 import { DEFAULT_SETTINGS, NoteNavigatorSettings, NoteNavigatorSettingTab } from './settings';
 import { StatisticsStorage, StatsKey } from './statisticsStorage';
+import { FolderSuggester } from './ui';
 
 export default class NoteNavigator extends Plugin {
 	public settings: NoteNavigatorSettings = { ...DEFAULT_SETTINGS };
 	declare statisticsStorage: StatisticsStorage;
 	private deletionHelper!: DeletionHelper;
+	private externalFileImporter!: ExternalFileImporter;
 	private fileHelper!: FileHelper;
 	private renameTimeout: number | null = null;
 	private initializationTimeout: number | null = null;
@@ -31,6 +34,7 @@ export default class NoteNavigator extends Plugin {
 		this.statisticsStorage = new StatisticsStorage(this, this.settings.statisticsStorageMode);
 		this.fileHelper = new FileHelper(this.app, this.settings);
 		this.deletionHelper = new DeletionHelper(this.app, this.settings);
+		this.externalFileImporter = new ExternalFileImporter(this.app, this.settings, this.deletionHelper);
 		this.protectedFolderIcons = new ProtectedFolderIcons(this);
 
 		this.registerCommands();
@@ -238,7 +242,7 @@ export default class NoteNavigator extends Plugin {
 			{
 				checkCallback: (checking: boolean) => {
 					const activeFile = this.app.workspace.getActiveFile();
-					if (activeFile && activeFile.parent) {
+					if (activeFile) {
 						if (!checking) void this.outputDebugMessages();
 						return true;
 					}
@@ -256,15 +260,15 @@ export default class NoteNavigator extends Plugin {
 			},
 			{
 				checkCallback: (checking: boolean) => {
-					const activeFile = this.app.workspace.getActiveFile();
-					if (activeFile) {
-						if (!checking) void this.moveAndNavigate();
-						return true;
-					}
-					return false;
+				const activeFile = this.app.workspace.getActiveFile();
+				if (activeFile) {
+					if (!checking) void this.moveAndNavigate();
+					return true;
+				}
+				return false;
 				},
 				id: 'move-and-navigate',
-				name: 'Move current file and navigate to next note',
+				name: 'Move current file or import an external file',
 			},
 			{
 				checkCallback: (checking: boolean) => {
@@ -393,6 +397,10 @@ export default class NoteNavigator extends Plugin {
 			new Notice('A file must be open in the active editor.');
 			return;
 		}
+		if (this.externalFileImporter.isOutsideVault(activeFile)) {
+			await this.externalFileImporter.importFile(activeFile);
+			return;
+		}
 		const originalParentFolder = activeFile.parent;
 		const nextFile = this.fileHelper.getAdjacentFile(activeFile, "next", this.settings.navigationScope);
 		const folders = [
@@ -430,8 +438,8 @@ export default class NoteNavigator extends Plugin {
 	/* The following console log messages are specifically requested by the user here */
 	private async outputDebugMessages() {
 		const activeFile = this.app.workspace.getActiveFile();
-		if (!activeFile || !activeFile.parent) {
-			new Notice('No active file or folder to debug sorting.');
+		if (!activeFile) {
+			new Notice('No active file to debug.');
 			return;
 		}
 
@@ -442,7 +450,16 @@ export default class NoteNavigator extends Plugin {
 
 		let debugText = 'Note Navigator Debug Information\n';
 		debugText += `Current file: ${activeFile.path}\n`;
-		debugText += `Current folder: ${activeFile.parent.path}\n`;
+		debugText += `Current folder: ${activeFile.parent?.path ?? 'none'}\n`;
+		const registeredFile = this.app.vault.getAbstractFileByPath(activeFile.path);
+		debugText += `File registered in vault: ${registeredFile === activeFile}\n`;
+		const adapter = this.app.vault.adapter as typeof this.app.vault.adapter & {
+			getBasePath?: () => string;
+			getFullPath?: (path: string) => string;
+		};
+		debugText += `Vault adapter: ${adapter.constructor.name}\n`;
+		debugText += `Vault base path: ${typeof adapter.getBasePath === 'function' ? adapter.getBasePath() : 'unavailable'}\n`;
+		debugText += `Resolved file path: ${typeof adapter.getFullPath === 'function' ? adapter.getFullPath(activeFile.path) : 'unavailable'}\n`;
 		debugText += `Settings - removeEmptyFolders: ${this.settings.removeEmptyFolders}\n`;
 		debugText += `Settings - parentDirectoryDepth: ${this.settings.maxDirectoryDeleteTraversal}\n`;
 
@@ -463,7 +480,7 @@ export default class NoteNavigator extends Plugin {
 		const methodLabel = friendlyDeletionMethod[deletionMethod as string] || "Unknown";
 		debugText += `Current file deletion method: ${methodLabel}\n`;
 
-		const folderFiles = activeFile.parent.children.filter((child): child is TFile => child instanceof TFile);
+		const folderFiles = activeFile.parent?.children.filter((child): child is TFile => child instanceof TFile) ?? [];
 		const sortedFiles = this.fileHelper.sortFiles(folderFiles);
 		debugText += 'Sorted files in the current folder:\n';
 		sortedFiles.forEach(file => {
@@ -608,28 +625,5 @@ export default class NoteNavigator extends Plugin {
 		};
 		modal.open();
 	}
-}
-
-class FolderSuggester extends SuggestModal<TFolder> {
-	folders: TFolder[];
-
-	constructor(app: App, folders: TFolder[]) {
-		super(app);
-		this.folders = folders;
-	}
-
-	getSuggestions(query: string): TFolder[] {
-		return this.folders.filter(f => f.path.toLowerCase().includes(query.toLowerCase()));
-	}
-
-	renderSuggestion(folder: TFolder, el: HTMLElement) {
-		el.setText(folder.path || '/');
-	}
-
-	onChooseSuggestion(folder: TFolder, evt: MouseEvent | KeyboardEvent) {
-		void this.onSelect(folder);
-	}
-
-	onSelect: (folder: TFolder) => Promise<void> = async () => { };
 }
 

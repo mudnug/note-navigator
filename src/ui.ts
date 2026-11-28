@@ -1,4 +1,4 @@
-import { App, Modal } from 'obsidian';
+import { App, Modal, SuggestModal, TFolder } from 'obsidian';
 
 export class ConfirmationSection {
     heading: string;
@@ -14,11 +14,13 @@ export class ConfirmationDialog {
     app: App;
     header: string;
     sections: ConfirmationSection[];
+    confirmButtonText: string;
 
-    constructor(app: App, header: string, sections: ConfirmationSection[]) {
+    constructor(app: App, header: string, sections: ConfirmationSection[], confirmButtonText = 'Delete') {
         this.app = app;
         this.header = header;
         this.sections = sections;
+        this.confirmButtonText = confirmButtonText;
     }
 
     async show(): Promise<boolean> {
@@ -58,12 +60,32 @@ export class ConfirmationDialog {
             modal.close();
         };
 
-        const deleteButton = buttonContainer.createEl("button", { cls: "mod-warning", text: "Delete" });
-        deleteButton.onclick = () => {
+        const confirmButton = buttonContainer.createEl("button", { cls: "mod-warning", text: this.confirmButtonText });
+        confirmButton.onclick = () => {
             settle(true);
             modal.close();
         };
 
         return modal;
     }
+}
+
+export class FolderSuggester extends SuggestModal<TFolder> {
+    constructor(app: App, private folders: TFolder[]) {
+        super(app);
+    }
+
+    getSuggestions(query: string): TFolder[] {
+        return this.folders.filter(folder => folder.path.toLowerCase().includes(query.toLowerCase()));
+    }
+
+    renderSuggestion(folder: TFolder, el: HTMLElement): void {
+        el.setText(folder.path || '/');
+    }
+
+    onChooseSuggestion(folder: TFolder, _evt: MouseEvent | KeyboardEvent): void {
+        void this.onSelect(folder);
+    }
+
+    onSelect: (folder: TFolder) => Promise<void> = async () => { };
 }
