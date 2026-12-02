@@ -6,7 +6,7 @@
 *   Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
 *   Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
 *   Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: [https://github.com/obsidianmd/obsidian-sample-plugin/releases](https://github.com/obsidianmd/obsidian-sample-plugin/releases)
-*   Upload the files `manifest.json`, `main.js`, `styles.css`  as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
+*   Upload the files `manifest.json`, `main.js`, `api.js`, and `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
 *   Publish the release.
 
 > You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`. The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
@@ -27,5 +27,7 @@
 *   `npm run dev` to start compilation in watch mode.
 
 ## API Documentation
+
+The plugin API is exposed as `api.js` (built from `src/api.ts`) and is versioned independently from the plugin release. API version 1 lets other plugins open the categorized-note modal and register bottom-row buttons; button registrations return a disposer that should be registered with the caller plugin's lifecycle.
 
 See [https://github.com/obsidianmd/obsidian-api](https://github.com/obsidianmd/obsidian-api)

@@ -42,6 +42,9 @@ I developed it to make navigation feel more natural after migrating from OneNote
 ### 6. Scroll Past End of Note
 - **Scroll past the end of the current note**: Scrolls to the end of the note and a bit further, useful when logging content to the tail of a long note.
 
+### 7. Categorized Notes
+- Create a note in a project folder or inbox using the **Categorized note** command.
+
 ## Screenshots
 
 ### Confirmation Dialog
@@ -67,7 +70,7 @@ Command palette and hotkey assignment interface for Note Navigator commands.
 3. Click **Install** and then **Enable**
 
 ### Option 2: Manual Installation
-1. **Download:** Obtain the plugin files (`main.js`, `manifest.json`, `styles.css`) from the [GitHub repository](https://github.com/mudnug/note-navigator)
+1. **Download:** Obtain the plugin files (`main.js`, `api.js`, `manifest.json`, `styles.css`) from the [GitHub repository](https://github.com/mudnug/note-navigator)
 2. **Create Plugin Folder:** Create a new folder in your Obsidian vault's plugins directory (e.g., `.obsidian/plugins/note-navigator`)
 3. **Place Files:** Copy the downloaded plugin files into the newly created folder
 4. **Enable Plugin:** Open Obsidian (or reload Obsidian), go to **Settings** → **Community plugins**, and enable **Note Navigator**
@@ -82,6 +85,10 @@ Command palette and hotkey assignment interface for Note Navigator commands.
 6. **Navigation:** The current note will be deleted, and the plugin will automatically navigate to the next note based on the selected sort order and scope.
 
 ## Settings
+
+### Categorized Notes
+- **Projects folder:** Choose the folder that contains project folders for categorized notes.
+- **Inbox folder:** Choose where inbox notes and temporary drafts are stored.
 
 ### Navigation
 - **Navigation Scope:** Choose between navigating within the **entire vault** or the **active folder**.
@@ -120,6 +127,7 @@ The plugin provides the following commands, accessible via the command palette o
 - **Scroll past end of note** - Instantly scrolls to the end of the current note and a bit further (I found Ctrl+End in Obsidian won't scroll to the end of long documents.)
 
 ### Utilities
+- **Categorized note** - Creates a note in a selected project folder or inbox. This is useful for those that want to continue to put notes in folders as opposed to purely linking notes.
 - **Rename parent folder of current note** - Opens a dialog to rename the parent folder of the currently active note
 - **Add parent or selected folder to protected folders** - Adds the current note's parent folder (or selected folder) to protected folders
 - **Copy Debug information to clipboard** - Copies debugging information about sorting and deletion settings to the clipboard

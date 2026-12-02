@@ -5,6 +5,11 @@ import NoteNavigator from './main';
 import { StatsKey, type StatisticsStorageMode } from './statisticsStorage';
 
 export interface NoteNavigatorSettings {
+	categorizedNoteProjectSelector: 'dropdown' | 'listbox';
+	enableDebugLogging: boolean;
+	fadeAttachmentFolders: boolean;
+	inboxFolder: string;
+	maxDirectoryDeleteTraversal: number;
 	navigateOnDelete: boolean;
 	navigationScope: 'entireVault' | 'activeFolder';
 	numberOfDeletedAttachments: number;
@@ -12,21 +17,21 @@ export interface NoteNavigatorSettings {
 	numberOfDeletedFolders: number;
 	numberOfFilesNavigated: number;
 	numberOfSettingViews: number;
+	projectsFolder: string;
+	protectedFolders: { path: string; recursive: boolean }[];
 	removeEmptyFolders: boolean;
 	removeOrphanAttachments: boolean;
 	showConfirmationPrompt: boolean;
 	showDeleteNotice: boolean;
-	enableDebugLogging: boolean;
-	fadeAttachmentFolders: boolean;
-	maxDirectoryDeleteTraversal: number;
 	showProtectedFolderIcons: boolean;
-	protectedFolders: { path: string; recursive: boolean }[];
 	statisticsStorageMode: StatisticsStorageMode;
 }
 
 export const DEFAULT_SETTINGS: NoteNavigatorSettings = {
+	categorizedNoteProjectSelector: 'dropdown',
 	enableDebugLogging: false,
 	fadeAttachmentFolders: false,
+	inboxFolder: '00 📥 Inbox/Quicknote',
 	maxDirectoryDeleteTraversal: 3,
 	navigateOnDelete: true,
 	navigationScope: 'entireVault',
@@ -35,6 +40,7 @@ export const DEFAULT_SETTINGS: NoteNavigatorSettings = {
 	numberOfDeletedFolders: 0,
 	numberOfFilesNavigated: 0,
 	numberOfSettingViews: 0,
+	projectsFolder: '01 🚀 Project',
 	protectedFolders: [],
 	removeEmptyFolders: true,
 	removeOrphanAttachments: true,
@@ -243,6 +249,45 @@ export class NoteNavigatorSettingTab extends PluginSettingTab {
 				],
 				type: 'group',
 			},
+			{
+				heading: 'Categorized notes',
+				items: [
+					{
+						control: {
+							includeRoot: true,
+							key: 'projectsFolder',
+							placeholder: 'Choose a projects folder',
+							type: 'folder',
+						},
+						desc: 'Folder containing project folders used by the categorized note command.',
+						name: 'Projects folder',
+					},
+					{
+						control: {
+							includeRoot: true,
+							key: 'inboxFolder',
+							placeholder: 'Choose an inbox folder',
+							type: 'folder',
+						},
+						desc: 'Folder used for inbox notes and temporary drafts.',
+						name: 'Inbox folder',
+					},
+					{
+						control: {
+							key: 'categorizedNoteProjectSelector',
+							options: {
+								dropdown: 'Dropdown (searchable)',
+								listbox: 'List box (shows multiple items)',
+							},
+							type: 'dropdown',
+						},
+						desc: 'Choose how to select the project folder. Dropdown is searchable; list box shows multiple items at once.',
+						name: 'Project selector',
+					},
+				],
+				type: 'group',
+			},
+
 			{
 				heading: 'Welcome',
 				items: [

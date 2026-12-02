@@ -1,5 +1,13 @@
 import { Notice, Plugin, TFile, App, Editor, TFolder, TAbstractFile, Vault, EventRef } from 'obsidian';
 
+import type {
+	CategorizedNoteInitialValues,
+	CategorizedNoteModalButton,
+} from './api';
+
+import { NoteNavigatorAPI } from './api';
+import { CategorizedNoteModal } from './categorizedNoteModal';
+
 export type WorkspaceWithConfigChange = App['workspace'] & {
 	on(name: 'config-change', callback: () => void): EventRef;
 };
@@ -14,6 +22,7 @@ import { StatisticsStorage, StatsKey } from './statisticsStorage';
 import { FolderSuggester } from './ui';
 
 export default class NoteNavigator extends Plugin {
+	public api: NoteNavigatorAPI = NoteNavigatorAPI;
 	public settings: NoteNavigatorSettings = { ...DEFAULT_SETTINGS };
 	declare statisticsStorage: StatisticsStorage;
 	private deletionHelper!: DeletionHelper;
@@ -26,6 +35,8 @@ export default class NoteNavigator extends Plugin {
 	private protectedFolderIcons!: ProtectedFolderIcons;
 	private settingTab!: NoteNavigatorSettingTab;
 	private settingsSavePromise: Promise<void> = Promise.resolve();
+	private categorizedNoteModal: CategorizedNoteModal | null = null;
+	private readonly categorizedNoteModalButtons = new Map<string, CategorizedNoteModalButton>();
 
 
 	async onload() {
@@ -37,6 +48,8 @@ export default class NoteNavigator extends Plugin {
 		this.externalFileImporter = new ExternalFileImporter(this.app, this.settings, this.deletionHelper);
 		this.protectedFolderIcons = new ProtectedFolderIcons(this);
 
+		this.initializePublicAPI();
+		this.register(() => this.categorizedNoteModal?.close());
 		this.registerCommands();
 		this.settingTab = new NoteNavigatorSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
@@ -194,6 +207,11 @@ export default class NoteNavigator extends Plugin {
 	private registerCommands() {
 		const commands = [
 			{
+				callback: () => this.openCategorizedNoteModal(),
+				id: 'add-categorized-note',
+				name: 'Categorized note',
+			},
+			{
 				checkCallback: (checking: boolean) => {
 					const activeFile = this.app.workspace.getActiveFile();
 					if (activeFile) {
@@ -312,7 +330,6 @@ export default class NoteNavigator extends Plugin {
 			this.addCommand(cmd);
 		}
 	}
-
 	private getSelectedFolder(): TFolder | null {
 		const leaf = this.app.workspace.getLeavesOfType('file-explorer')[0];
 		const view = leaf?.view as { getSelectedItems?: () => TAbstractFile[] } | undefined;
@@ -625,5 +642,89 @@ export default class NoteNavigator extends Plugin {
 		};
 		modal.open();
 	}
+
+	private openCategorizedNoteModal(initialValues?: CategorizedNoteInitialValues): void {
+		if (this.categorizedNoteModal) {
+			this.categorizedNoteModal.focusBody();
+			return;
+		}
+
+		const modal = new CategorizedNoteModal(
+			this.app,
+			() => {
+				if (this.categorizedNoteModal === modal) this.categorizedNoteModal = null;
+			},
+			this.settings.projectsFolder,
+			this.settings.inboxFolder,
+			initialValues,
+			[...this.categorizedNoteModalButtons.values()],
+			() => this.shouldAddProjectLinkFirstLine(),
+			this.settings.categorizedNoteProjectSelector,
+		);
+		this.categorizedNoteModal = modal;
+		modal.open();
+	}
+
+	private initializePublicAPI(): void {
+		const api = this.getPublicAPI();
+		if (!api) return;
+
+		api.openCategorizedNoteModal = (initialValues) => this.openCategorizedNoteModal(initialValues);
+		api.registerCategorizedNoteModalButton = (button) => this.registerCategorizedNoteModalButton(button);
+		this.register(() => {
+			api.openCategorizedNoteModal = () => {
+				throw new Error('Note Navigator API is not initialized.');
+			};
+			api.registerCategorizedNoteModalButton = () => {
+				throw new Error('Note Navigator API is not initialized.');
+			};
+		});
+	}
+
+	private getPublicAPI(): NoteNavigatorAPI | null {
+		const pluginManager = (this.app as unknown as {
+			plugins?: { getPlugin(id: string): { api?: unknown } | null };
+		}).plugins;
+		const value = pluginManager?.getPlugin('note-navigator')?.api;
+		if (!value || typeof value !== 'object') return null;
+
+		const module = value as { NoteNavigatorAPI?: unknown; default?: unknown };
+		const candidate = module.NoteNavigatorAPI ?? module.default ?? value;
+		if (!candidate || typeof candidate !== 'object') return null;
+		const api = candidate as Partial<NoteNavigatorAPI>;
+		return api.apiVersion === 1 &&
+			typeof api.openCategorizedNoteModal === 'function' &&
+			typeof api.registerCategorizedNoteModalButton === 'function'
+			? candidate as NoteNavigatorAPI
+			: null;
+	}
+
+	private registerCategorizedNoteModalButton(button: CategorizedNoteModalButton): () => void {
+		if (!button.id.trim() || !button.text.trim()) {
+			throw new Error('Categorized note modal buttons require an id and label.');
+		}
+		if (this.categorizedNoteModalButtons.has(button.id)) {
+			throw new Error(`A categorized note modal button is already registered with id "${button.id}".`);
+		}
+
+		this.categorizedNoteModalButtons.set(button.id, button);
+		return () => {
+			if (this.categorizedNoteModalButtons.get(button.id) === button) {
+				this.categorizedNoteModalButtons.delete(button.id);
+			}
+		};
+	}
+
+	private shouldAddProjectLinkFirstLine(): boolean {
+		const pluginManager = (this.app as unknown as {
+			plugins?: { getPlugin(id: string): { api?: unknown } | null };
+		}).plugins;
+		const api = pluginManager?.getPlugin('note-cleaner')?.api;
+		if (!api || typeof api !== 'object') return false;
+		const candidate = api as { apiVersion?: unknown; shouldAddProjectLinkFirstLine?: unknown };
+		if (candidate.apiVersion !== 1 || typeof candidate.shouldAddProjectLinkFirstLine !== 'function') return false;
+		return (candidate.shouldAddProjectLinkFirstLine as () => boolean)();
+	}
+
 }
 
