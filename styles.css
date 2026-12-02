@@ -129,13 +129,13 @@ input.note-navigator-delete-depth-input.setting-input-invalid {
 .qcn-body-editor .cm-editor { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .qcn-body-editor .view-header,
 .qcn-body-editor .inline-title { display: none; }
-.qcn-body-editor .view-content { padding: 0 !important; }
-.qcn-body-editor .cm-sizer { max-width: none !important; margin: 0 !important; padding: 0 !important; }
-.qcn-body-editor .markdown-source-view.mod-cm6 .cm-scroller { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 !important; scrollbar-width: thin; scrollbar-color: var(--text-faint) transparent; }
-.qcn-body-editor .cm-scroller::-webkit-scrollbar { display: block !important; width: 8px !important; height: 8px !important; background: transparent !important; }
-.qcn-body-editor .cm-scroller::-webkit-scrollbar-thumb { background: var(--text-faint) !important; border-radius: 4px !important; opacity: 1 !important; }
-.qcn-body-editor .cm-scroller::-webkit-scrollbar-track { background: transparent !important; }
-.qcn-body-editor .cm-editor .cm-content { padding: 0 !important; }
+.qcn-modal .qcn-body-editor .view-content { padding: 0; }
+.qcn-modal .qcn-body-editor .cm-sizer { max-width: none; margin: 0; padding: 0; }
+.qcn-modal .qcn-body-editor .markdown-source-view.mod-cm6 .cm-scroller { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0; scrollbar-width: thin; scrollbar-color: var(--text-faint) transparent; }
+.qcn-modal .qcn-body-editor .cm-scroller::-webkit-scrollbar { display: block; width: 8px; height: 8px; background: transparent; }
+.qcn-modal .qcn-body-editor .cm-scroller::-webkit-scrollbar-thumb { background: var(--text-faint); border-radius: 4px; opacity: 1; }
+.qcn-modal .qcn-body-editor .cm-scroller::-webkit-scrollbar-track { background: transparent; }
+.qcn-modal .qcn-body-editor .cm-editor .cm-content { padding: 0; }
 .qcn-project-field { position: relative; }
 .qcn-project-input { padding: 8px 10px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 6px; cursor: pointer; }
 .qcn-project-input:focus { border-color: var(--color-accent); }
