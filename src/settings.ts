@@ -382,7 +382,7 @@ export class NoteNavigatorSettingTab extends PluginSettingTab {
 	}
 }
 
-export class StatisticsPage extends SettingPageBase {
+class StatisticsPage extends SettingPageBase {
 	private tab: NoteNavigatorSettingTab;
 
 	constructor(tab: NoteNavigatorSettingTab) {

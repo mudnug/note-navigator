@@ -3,15 +3,6 @@ import { TFile, TFolder, App, Notice } from 'obsidian';
 import { FileSorter } from './fileSorter';
 import { NoteNavigatorSettings } from './settings';
 
-export enum SortOrder {
-	AZ,
-	ZA,
-	CreationDateOldest,
-	CreationDateNewest,
-	ModificationDateOldest,
-	ModificationDateNewest
-}
-
 export type ObsidianSortOrder = 'alphabetical' | 'alphabeticalReverse' | 'byCreatedTime' | 'byCreatedTimeReverse' | 'byModifiedTime' | 'byModifiedTimeReverse';
 
 export class FileHelper {
