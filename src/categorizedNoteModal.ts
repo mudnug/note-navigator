@@ -10,6 +10,7 @@ import {
 	WorkspaceLeaf,
 	normalizePath,
 	prepareFuzzySearch,
+	Platform,
 } from 'obsidian';
 
 import type {
@@ -84,8 +85,8 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		this.renderProjectField();
 
 		const hint = form.createDiv({ cls: 'qcn-hint' });
-		hint.createSpan({ text: 'Ctrl+Enter: create & open' });
-		hint.createSpan({ text: 'Ctrl+Shift+Enter: create in background' });
+		hint.createSpan({ text: `${this.modifierKey()}+Enter: create & open` });
+		hint.createSpan({ text: `${this.modifierKey()}+Shift+Enter: create in background` });
 
 	const buttons = form.createDiv({ cls: 'qcn-buttons' });
 	const createButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Create' });
@@ -100,12 +101,12 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		customButton.addEventListener('click', () => this.runCustomButton(button));
 	}
 
-		this.scope.register(['Ctrl'], 'Enter', (event) => {
+		this.scope.register(['Mod'], 'Enter', (event) => {
 			event.preventDefault();
 			void this.createNote(true);
 			return false;
 		});
-		this.scope.register(['Ctrl', 'Shift'], 'Enter', (event) => {
+		this.scope.register(['Mod', 'Shift'], 'Enter', (event) => {
 			event.preventDefault();
 			void this.createNote(false);
 			return false;
@@ -124,6 +125,14 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 
 		void this.initializeProjects();
 		void this.initializeEditor();
+	}
+
+	close(): void {
+		if (!this.draftPromoted && this.hasUnsavedContent()) {
+			this.promptUnsavedClose();
+			return;
+		}
+		super.close();
 	}
 
 	onClose(): void {
@@ -160,6 +169,31 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 
 	focusBody(): void {
 		this.markdownView?.editor.focus();
+	}
+
+	private hasUnsavedContent(): boolean {
+		const body = this.markdownView?.editor.getValue()?.trim() ?? '';
+		const title = this.titleInput?.value?.trim() ?? '';
+		const datePrefix = this.datePrefix();
+		return body.length > 0 || (title.length > 0 && title !== datePrefix && title !== `${datePrefix} `);
+	}
+
+	private promptUnsavedClose(): void {
+		const confirmModal = new UnsavedChangesModal(this.app, {
+			onDiscard: () => {
+				confirmModal.close();
+				super.close();
+			},
+			onSave: () => {
+				confirmModal.close();
+				void this.createNote(false);
+			},
+		});
+		confirmModal.open();
+	}
+
+	private modifierKey(): string {
+		return Platform.isMacOS ? 'Cmd' : 'Ctrl';
 	}
 
 	private async initializeEditor(): Promise<void> {
@@ -612,5 +646,50 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 
 	private errorMessage(error: unknown): string {
 		return error instanceof Error ? error.message : String(error);
+	}
+}
+
+interface UnsavedChangesModalOptions {
+	onSave: () => void;
+	onDiscard: () => void;
+}
+
+class UnsavedChangesModal extends Modal {
+	private options: UnsavedChangesModalOptions;
+
+	constructor(app: App, options: UnsavedChangesModalOptions) {
+		super(app);
+		this.options = options;
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.titleEl.setText('Unsaved changes');
+
+		contentEl.createDiv({
+			cls: 'modal-description',
+			text: 'You have unsaved changes in your categorized note draft.',
+		});
+
+		const buttonContainer = contentEl.createDiv({ cls: 'unsaved-changes-buttons' });
+
+		const saveButton = buttonContainer.createEl('button', { cls: 'mod-cta', text: 'Save & close' });
+		saveButton.type = 'button';
+		saveButton.addEventListener('click', () => {
+			this.options.onSave();
+			this.close();
+		});
+
+		const discardButton = buttonContainer.createEl('button', { text: 'Discard & close' });
+		discardButton.type = 'button';
+		discardButton.addEventListener('click', () => {
+			this.options.onDiscard();
+			this.close();
+		});
+
+		const cancelButton = buttonContainer.createEl('button', { text: 'Cancel' });
+		cancelButton.type = 'button';
+		cancelButton.addEventListener('click', () => this.close());
 	}
 }

@@ -161,6 +161,8 @@ input.note-navigator-delete-depth-input.setting-input-invalid {
 .qcn-hint { font-size: 11px; color: var(--text-muted); display: flex; gap: 16px; flex-wrap: wrap; }
 .qcn-buttons { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; position: sticky; bottom: 0; background: var(--background-secondary); z-index: 1; padding-bottom: 8px; }
 
+.unsaved-changes-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
 /* Notebook Navigator protected folder icons */
 .nn-navitem-name + .note-navigator-protected-icon {
 	display: inline-flex;
