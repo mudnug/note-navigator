@@ -6,6 +6,7 @@ export interface CategorizedNoteValues {
 export interface CategorizedNoteModalButton {
 	id: string;
 	text: string;
+	transfersContent?: boolean;
 	onClick(values: CategorizedNoteValues): void;
 }
 

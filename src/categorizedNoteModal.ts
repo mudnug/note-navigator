@@ -592,6 +592,9 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 	private runCustomButton(button: CategorizedNoteModalButton): void {
 		try {
 			button.onClick(this.getValues());
+			if (button.transfersContent) {
+				this.draftPromoted = true;
+			}
 			this.close();
 		} catch (error) {
 			new Notice(this.errorMessage(error));
