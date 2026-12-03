@@ -5,11 +5,13 @@ import type {
 	CategorizedNoteModalButton,
 } from './api';
 
-import { NoteNavigatorAPI } from './api';
+import { createNoteNavigatorAPI, type NoteNavigatorAPI } from './api';
 import { CategorizedNoteModal } from './categorizedNoteModal';
 
 export type WorkspaceWithConfigChange = App['workspace'] & {
 	on(name: 'config-change', callback: () => void): EventRef;
+	on(name: 'note-navigator:api-ready', callback: (api: NoteNavigatorAPI) => void): EventRef;
+	trigger(name: 'note-navigator:api-ready', api: NoteNavigatorAPI): void;
 };
 
 import { DeletionHelper } from './deletionHelper';
@@ -22,7 +24,7 @@ import { StatisticsStorage, StatsKey } from './statisticsStorage';
 import { FolderSuggester } from './ui';
 
 export default class NoteNavigator extends Plugin {
-	public api: NoteNavigatorAPI = NoteNavigatorAPI;
+	public api: NoteNavigatorAPI = createNoteNavigatorAPI();
 	public settings: NoteNavigatorSettings = { ...DEFAULT_SETTINGS };
 	declare statisticsStorage: StatisticsStorage;
 	private deletionHelper!: DeletionHelper;
@@ -666,37 +668,17 @@ export default class NoteNavigator extends Plugin {
 	}
 
 	private initializePublicAPI(): void {
-		const api = this.getPublicAPI();
-		if (!api) return;
-
-		api.openCategorizedNoteModal = (initialValues) => this.openCategorizedNoteModal(initialValues);
-		api.registerCategorizedNoteModalButton = (button) => this.registerCategorizedNoteModalButton(button);
+		this.api.openCategorizedNoteModal = (initialValues) => this.openCategorizedNoteModal(initialValues);
+		this.api.registerCategorizedNoteModalButton = (button) => this.registerCategorizedNoteModalButton(button);
 		this.register(() => {
-			api.openCategorizedNoteModal = () => {
+			this.api.openCategorizedNoteModal = () => {
 				throw new Error('Note Navigator API is not initialized.');
 			};
-			api.registerCategorizedNoteModalButton = () => {
+			this.api.registerCategorizedNoteModalButton = () => {
 				throw new Error('Note Navigator API is not initialized.');
 			};
 		});
-	}
-
-	private getPublicAPI(): NoteNavigatorAPI | null {
-		const pluginManager = (this.app as unknown as {
-			plugins?: { getPlugin(id: string): { api?: unknown } | null };
-		}).plugins;
-		const value = pluginManager?.getPlugin('note-navigator')?.api;
-		if (!value || typeof value !== 'object') return null;
-
-		const module = value as { NoteNavigatorAPI?: unknown; default?: unknown };
-		const candidate = module.NoteNavigatorAPI ?? module.default ?? value;
-		if (!candidate || typeof candidate !== 'object') return null;
-		const api = candidate as Partial<NoteNavigatorAPI>;
-		return api.apiVersion === 1 &&
-			typeof api.openCategorizedNoteModal === 'function' &&
-			typeof api.registerCategorizedNoteModalButton === 'function'
-			? candidate as NoteNavigatorAPI
-			: null;
+		(this.app.workspace as WorkspaceWithConfigChange).trigger('note-navigator:api-ready', this.api);
 	}
 
 	private registerCategorizedNoteModalButton(button: CategorizedNoteModalButton): () => void {

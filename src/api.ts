@@ -20,15 +20,19 @@ export interface NoteNavigatorAPI {
 	registerCategorizedNoteModalButton(button: CategorizedNoteModalButton): () => void;
 }
 
-export const NoteNavigatorAPI: NoteNavigatorAPI = {
-	apiVersion: 1,
-	openCategorizedNoteModal: () => {
-		throw new Error('Note Navigator API is not initialized.');
-	},
-	registerCategorizedNoteModalButton: () => {
-		throw new Error('Note Navigator API is not initialized.');
-	},
-};
+export function createNoteNavigatorAPI(): NoteNavigatorAPI {
+	return {
+		apiVersion: 1,
+		openCategorizedNoteModal: () => {
+			throw new Error('Note Navigator API is not initialized.');
+		},
+		registerCategorizedNoteModalButton: () => {
+			throw new Error('Note Navigator API is not initialized.');
+		},
+	};
+}
+
+export const NoteNavigatorAPI: NoteNavigatorAPI = createNoteNavigatorAPI();
 
 export const openCategorizedNoteModal = (initialValues?: CategorizedNoteInitialValues): void =>
 	NoteNavigatorAPI.openCategorizedNoteModal(initialValues);

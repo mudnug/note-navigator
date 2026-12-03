@@ -45,18 +45,11 @@ const buildOptions = {
   sourcemap: isProd ? false : "inline",
   outfile: "main.js",
 };
-const apiBuildOptions = {
-  ...shared,
-  entryPoints: ["src/api.ts"],
-  minify: isProd,
-  sourcemap: isProd ? false : "inline",
-  outfile: "api.js",
-};
 
 // ----------------------------------------------------------------------
 // Helper that runs a one‑off build (production or dev)
 async function runOneOffBuild() {
-  await Promise.all([esbuild.build(buildOptions), esbuild.build(apiBuildOptions)]);
+  await esbuild.build(buildOptions);
   process.exit(0);
 }
 
@@ -71,11 +64,12 @@ async function runOneOffBuild() {
     await runOneOffBuild();
   } else {
     // Original watch mode (no flag)
-    const contexts = await Promise.all([
-      esbuild.context({ ...buildOptions, minify: false, sourcemap: "inline" }),
-      esbuild.context({ ...apiBuildOptions, minify: false, sourcemap: "inline" }),
-    ]);
-    await Promise.all(contexts.map((context) => context.watch()));
+    const context = await esbuild.context({
+      ...buildOptions,
+      minify: false,
+      sourcemap: "inline",
+    });
+    await context.watch();
   }
 })().catch((e) => {
   console.error(e);

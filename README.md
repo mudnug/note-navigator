@@ -70,7 +70,7 @@ Command palette and hotkey assignment interface for Note Navigator commands.
 3. Click **Install** and then **Enable**
 
 ### Option 2: Manual Installation
-1. **Download:** Obtain the plugin files (`main.js`, `api.js`, `manifest.json`, `styles.css`) from the [GitHub repository](https://github.com/mudnug/note-navigator)
+1. **Download:** Obtain the plugin files (`main.js`, `manifest.json`, `styles.css`) from the [GitHub repository](https://github.com/mudnug/note-navigator)
 2. **Create Plugin Folder:** Create a new folder in your Obsidian vault's plugins directory (e.g., `.obsidian/plugins/note-navigator`)
 3. **Place Files:** Copy the downloaded plugin files into the newly created folder
 4. **Enable Plugin:** Open Obsidian (or reload Obsidian), go to **Settings** → **Community plugins**, and enable **Note Navigator**

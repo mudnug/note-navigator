@@ -31,7 +31,6 @@ jobs:
           name: release-files
           path: |
             main.js
-            api.js
             manifest.json
             styles.css
           if-no-files-found: error
@@ -81,4 +80,4 @@ jobs:
           gh release create "$tag" \
             --title="$tag" \
             --draft \
-            release-files/main.js release-files/api.js release-files/manifest.json release-files/styles.css
+            release-files/main.js release-files/manifest.json release-files/styles.css
