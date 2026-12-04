@@ -442,6 +442,13 @@ class FolderPickerSuggester extends SuggestModal<TFolder> {
 		this.isProtected = isProtected ?? (() => false);
 		this.folders = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && !this.isProtected(f.path)).sort((a, b) => a.path.localeCompare(b.path));
 	}
+
+	async onOpen() {
+		await super.onOpen();
+		this.inputEl.classList.add("prompt-input");
+		(window as { promptInputEl?: HTMLInputElement }).promptInputEl = this.inputEl;
+	}
+
 	getSuggestions(query: string): TFolder[] {
 		return this.folders.filter(f => f.path.toLowerCase().includes(query.toLowerCase()));
 	}

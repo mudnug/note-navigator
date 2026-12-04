@@ -9,8 +9,13 @@ describe("Note Navigator folder operations", function () {
     async function selectSuggestedFolder(folderName: string): Promise<void> {
         const input = browser.$(".modal-container input");
         await input.waitForExist();
+        await input.waitForDisplayed();
         await input.click();
-        await input.addValue(folderName);
+        await input.setValue(folderName);
+        await browser.waitUntil(async () => {
+            const selected = browser.$(".modal-container .suggestion-item.is-selected");
+            return (await selected.isExisting()) && (await selected.getText()).includes(folderName);
+        });
         await browser.keys("Enter");
     }
 

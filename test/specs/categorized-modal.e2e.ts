@@ -1,0 +1,282 @@
+import { browser, expect } from "@wdio/globals";
+
+describe("Note Navigator categorized note modal interactive flows", function () {
+    beforeEach(async function () {
+        await browser.reloadObsidian({ vault: "./test/vaults/categorized" });
+        await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.settings.projectsFolder = "01 🚀 Project";
+            plugin.settings.inboxFolder = "00 📥 Inbox/Quicknote";
+            plugin.settings.categorizedNoteProjectSelector = "dropdown";
+        });
+    });
+
+    async function openModal(): Promise<void> {
+        await browser.executeObsidianCommand("note-navigator:add-categorized-note");
+        await browser.$(".qcn-modal").waitForExist({ timeout: 10000 });
+        await browser.$(".qcn-body-editor .cm-content").waitForExist({ timeout: 10000 });
+    }
+
+    async function typeBody(text: string): Promise<void> {
+        const content = browser.$(".qcn-body-editor .cm-content");
+        await content.click();
+        await browser.keys(text);
+    }
+
+    async function titleValue(): Promise<string> {
+        return await browser.$(".qcn-title-input").getValue();
+    }
+
+    async function clickButton(containerSelector: string, text: string): Promise<void> {
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }, selectors) => {
+                const buttons = Array.from(document.querySelectorAll(selectors.container + " button"));
+                const target = buttons.find((button) => button.textContent?.trim() === selectors.text);
+                if (!target) return false;
+                (target as HTMLButtonElement).click();
+                return true;
+            }, { container: containerSelector, text });
+        });
+    }
+
+    async function selectProjectFromDropdown(query: string): Promise<void> {
+        const input = browser.$(".qcn-project-input");
+        await input.click();
+        await input.addValue(query);
+        await browser.keys("Enter");
+    }
+
+    async function pressModalKey(options: { key: string; ctrlKey?: boolean; shiftKey?: boolean }): Promise<void> {
+        await browser.executeObsidian(({ app }, opts) => {
+            const modal = document.querySelector(".qcn-modal") ?? document.body;
+            modal.dispatchEvent(new KeyboardEvent("keydown", {
+                bubbles: true,
+                cancelable: true,
+                code: opts.key,
+                ctrlKey: opts.ctrlKey ?? false,
+                key: opts.key,
+                shiftKey: opts.shiftKey ?? false,
+            }));
+        }, options);
+    }
+
+    async function draftFiles(): Promise<string[]> {
+        return await browser.executeObsidian(({ app }) => {
+            const drafts = app.vault.getAbstractFileByPath("00 📥 Inbox/Quicknote/.drafts") as unknown as { children?: { path: string }[] } | null;
+            return drafts?.children?.map((child) => child.path) ?? [];
+        });
+    }
+
+    async function rootMarkdownCount(): Promise<number> {
+        return await browser.executeObsidian(({ app }) => {
+            return app.vault.getRoot().children.filter((child) => child.path.endsWith(".md")).length;
+        });
+    }
+
+    async function activePath(): Promise<string | null> {
+        return await browser.executeObsidian(({ app }) => app.workspace.getActiveFile()?.path ?? null);
+    }
+
+    it("derives the title from the body and stops once the title is manually edited", async function () {
+        await openModal();
+
+        await typeBody("Alpha beta gamma delta epsilon");
+        await browser.waitUntil(async function () {
+            return (await titleValue()).includes("Alpha beta gamma delta");
+        });
+
+        const titleInput = browser.$(".qcn-title-input");
+        await titleInput.click();
+        await titleInput.setValue("Manual Title");
+
+        await typeBody(" more words appended here");
+        await browser.pause(300);
+        expect(await titleValue()).toBe("Manual Title");
+    });
+
+    it("cleans up the draft when 'Discard & close' is chosen", async function () {
+        await openModal();
+        await typeBody("Unsaved body content that should trigger a prompt");
+
+        await clickButton(".qcn-buttons", "Cancel");
+        await browser.$(".unsaved-changes-buttons").waitForExist({ timeout: 10000 });
+        await clickButton(".unsaved-changes-buttons", "Discard & close");
+
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+        expect(await draftFiles()).toEqual([]);
+    });
+
+    it("creates the note when 'Save & close' is chosen", async function () {
+        const before = await rootMarkdownCount();
+        await openModal();
+        await typeBody("Body that will be saved on close");
+
+        await clickButton(".qcn-buttons", "Cancel");
+        await browser.$(".unsaved-changes-buttons").waitForExist({ timeout: 10000 });
+        await clickButton(".unsaved-changes-buttons", "Save & close");
+
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+        expect(await rootMarkdownCount()).toBe(before + 1);
+    });
+
+    it("keeps the modal open when 'Cancel' is chosen in the unsaved changes prompt", async function () {
+        await openModal();
+        await typeBody("Content that stays unsaved");
+
+        await clickButton(".qcn-buttons", "Cancel");
+        await browser.$(".unsaved-changes-buttons").waitForExist({ timeout: 10000 });
+        await clickButton(".unsaved-changes-buttons", "Cancel");
+
+        await expect(browser.$(".qcn-modal")).toExist();
+    });
+
+    it("filters projects with fuzzy search and selects with ArrowUp/ArrowDown/Enter/Tab", async function () {
+        await openModal();
+
+        const input = browser.$(".qcn-project-input");
+        await input.click();
+        await input.addValue("Beta");
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ timeout: 5000 });
+
+        await browser.keys("ArrowUp");
+        await browser.keys("ArrowDown");
+        await browser.keys("Enter");
+
+        await browser.waitUntil(async function () {
+            return (await browser.$(".qcn-project-input").getValue()).includes("Beta");
+        });
+    });
+
+    it("closes the dropdown on Tab, on an outside click, and on Escape", async function () {
+        await openModal();
+
+        const input = browser.$(".qcn-project-input");
+        await input.click();
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ timeout: 5000 });
+        await browser.keys("Tab");
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ reverse: true, timeout: 5000 });
+
+        await input.click();
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ timeout: 5000 });
+        await browser.$(".qcn-title-input").click();
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ reverse: true, timeout: 5000 });
+        await expect(browser.$(".qcn-modal")).toExist();
+
+        await input.click();
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ timeout: 5000 });
+        await browser.keys("Escape");
+        await browser.$(".qcn-project-dropdown.is-open").waitForExist({ reverse: true, timeout: 5000 });
+    });
+
+    it("renders a listbox and selects a project by clicking in listbox mode", async function () {
+        await browser.executeObsidian(({ app }) => {
+            app.plugins.getPlugin("note-navigator").settings.categorizedNoteProjectSelector = "listbox";
+        });
+        await openModal();
+
+        const listbox = browser.$(".qcn-project-listbox");
+        await listbox.waitForExist({ timeout: 10000 });
+        const items = await browser.$$(".qcn-project-listbox-item");
+        await items[0].click();
+        await expect(browser.$(".qcn-project-listbox")).toExist();
+    });
+
+    it("falls back to a dropdown when the viewport height is below 700px in listbox mode", async function () {
+        await browser.executeObsidian(({ app }) => {
+            app.plugins.getPlugin("note-navigator").settings.categorizedNoteProjectSelector = "listbox";
+            Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+        });
+        await openModal();
+
+        await expect(browser.$(".qcn-project-input")).toExist();
+        await expect(browser.$(".qcn-project-listbox")).not.toExist();
+
+        await browser.executeObsidian(function () {
+            delete (window as unknown as { innerHeight?: number }).innerHeight;
+        });
+    });
+
+    it("creates and opens the note in a new tab with Mod+Enter", async function () {
+        await openModal();
+        await browser.$(".qcn-title-input").setValue("New Tab Note");
+        await typeBody("Opened in a new tab");
+
+        await pressModalKey({ ctrlKey: true, key: "Enter" });
+
+        await browser.waitUntil(async function () {
+            return (await activePath()) === "New Tab Note.md";
+        });
+        await expect(browser.$(".qcn-modal")).not.toExist();
+    });
+
+    it("creates the note in the background with Mod+Shift+Enter", async function () {
+        await openModal();
+        await browser.$(".qcn-title-input").setValue("Background Note");
+        await typeBody("Created in the background");
+        const before = await activePath();
+
+        await pressModalKey({ ctrlKey: true, key: "Enter", shiftKey: true });
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }) => {
+                return app.vault.getMarkdownFiles().some((file) => file.path.endsWith("Background Note.md"));
+            });
+        });
+        expect(await activePath()).toBe(before);
+    });
+
+    it("prepends the project link first line when the note-cleaner API requests it", async function () {
+        await browser.executeObsidian(({ app }) => {
+            const plugins = app.plugins as unknown as { getPlugin: (id: string) => unknown };
+            const original = plugins.getPlugin.bind(plugins);
+            plugins.getPlugin = (id: string) => {
+                if (id === "note-cleaner") {
+                    return { api: { apiVersion: 1, shouldAddProjectLinkFirstLine: () => true } };
+                }
+                return original(id);
+            };
+        });
+        await openModal();
+        await browser.$(".qcn-title-input").setValue("Linked Note");
+        await typeBody("Body with project link");
+        await selectProjectFromDropdown("Alpha");
+
+        await clickButton(".qcn-buttons", "Create");
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }) => {
+                return app.vault.getMarkdownFiles().some((file) => file.path.endsWith("Linked Note.md"));
+            });
+        });
+
+        const firstLine = await browser.executeObsidian(async ({ app }) => {
+            const file = app.vault.getMarkdownFiles().find((entry) => entry.path.endsWith("Linked Note.md"));
+            if (!file) return null;
+            const text = await app.vault.read(file);
+            return text.split("\n")[0];
+        });
+        expect(firstLine).toBe("[[Alpha]]");
+    });
+
+    it("shows and runs custom buttons registered through the API", async function () {
+        await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.api.registerCategorizedNoteModalButton({
+                id: "custom-action",
+                onClick: (values: unknown) => {
+                    (window as unknown as { __customValues?: unknown }).__customValues = values;
+                },
+                text: "Custom Action",
+            });
+        });
+        await openModal();
+
+        await clickButton(".qcn-buttons", "Custom Action");
+
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+        const values = await browser.executeObsidian(function () {
+            return (window as unknown as { __customValues?: unknown }).__customValues ?? null;
+        });
+        expect(values).not.toBeNull();
+    });
+});

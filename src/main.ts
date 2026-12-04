@@ -55,6 +55,19 @@ export default class NoteNavigator extends Plugin {
 		this.registerCommands();
 		this.settingTab = new NoteNavigatorSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
+
+		const appWithSetting = this.app as { setting?: { openTabById?: (tabId: string) => unknown } };
+		const settings = appWithSetting.setting;
+		if (settings?.openTabById) {
+			const openTabById = settings.openTabById.bind(settings);
+			settings.openTabById = (tabId: string) => {
+				openTabById(tabId);
+				if (tabId === 'note-navigator') {
+					this.statisticsStorage.increment(StatsKey.SettingViews);
+					void this.saveSettings();
+				}
+			};
+		}
 		this.initializationTimeout = window.setTimeout(() => {
 			this.initializationTimeout = null;
 			this.applyAttachmentFade();

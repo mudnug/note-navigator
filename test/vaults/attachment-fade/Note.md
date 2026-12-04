@@ -1,0 +1,3 @@
+# Note
+
+Attachment fade test.
