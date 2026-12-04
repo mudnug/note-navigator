@@ -35,3 +35,6 @@ NUL
 tsconfig.tsbuildinfo
 
 /docs/code-review/
+
+# wdio-obsidian-service downloaded Obsidian binaries
+.obsidian-cache/

@@ -1,0 +1,44 @@
+name: E2E Tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build plugin
+        run: npm run build
+
+      - name: Install xvfb and window manager
+        run: sudo apt-get update && sudo apt-get install -y xvfb herbstluftwm
+
+      - name: Cache Obsidian binaries
+        uses: actions/cache@v4
+        with:
+          path: .obsidian-cache
+          key: obsidian-cache-${{ runner.os }}-${{ hashFiles('manifest.json', 'wdio.conf.mts') }}
+          restore-keys: |
+            obsidian-cache-${{ runner.os }}-
+
+      - name: Run E2E tests
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" sh -c '
+            herbstluftwm &
+            sleep 1
+            npm run test:e2e
+          '
+        env:
+          WDIO_MAX_INSTANCES: 2
