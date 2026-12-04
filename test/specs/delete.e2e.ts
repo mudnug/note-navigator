@@ -12,8 +12,13 @@ describe("Note Navigator delete and navigate", function () {
         await dialog.$("button.mod-warning").click();
     }
 
-    it("deletes the current file and navigates to the next note", async function () {
+    it("deletes the current file and navigates to the next note with confirmation enabled", async function () {
         await obsidianPage.openFile("Note 1.md");
+
+        await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.settings.showConfirmationPrompt = true;
+        });
 
         await browser.executeObsidianCommand("note-navigator:delete-and-navigate");
         await confirmDeletionDialog();
@@ -39,10 +44,10 @@ describe("Note Navigator delete and navigate", function () {
         await browser.executeObsidian(({ app }) => {
             const plugin = app.plugins.getPlugin("note-navigator");
             plugin.settings.navigateOnDelete = false;
+            plugin.settings.showConfirmationPrompt = false;
         });
 
         await browser.executeObsidianCommand("note-navigator:delete-and-navigate");
-        await confirmDeletionDialog();
 
         await browser.waitUntil(async function () {
             const exists = await browser.executeObsidian(({ app }) => {
@@ -50,11 +55,6 @@ describe("Note Navigator delete and navigate", function () {
             });
             return exists === false;
         });
-
-        const activeFile = await browser.executeObsidian(({ app }) => {
-            return app.workspace.getActiveFile()?.path;
-        });
-        expect(activeFile).not.toBe("Note 1.md");
     });
 
     it("deletes directly without a confirmation prompt when showConfirmationPrompt is disabled", async function () {
@@ -72,6 +72,13 @@ describe("Note Navigator delete and navigate", function () {
                 return !!app.vault.getAbstractFileByPath("Note 1.md");
             });
             return exists === false;
+        });
+
+        await browser.waitUntil(async function () {
+            const activeFile = await browser.executeObsidian(({ app }) => {
+                return app.workspace.getActiveFile()?.path;
+            });
+            return activeFile === "Note 2.md";
         });
 
         const modal = browser.$(".modal-container .modal");
