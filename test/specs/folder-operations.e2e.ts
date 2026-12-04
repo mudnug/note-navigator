@@ -4,6 +4,10 @@ import { obsidianPage } from "wdio-obsidian-service";
 describe("Note Navigator folder operations", function () {
     beforeEach(async function () {
         await browser.reloadObsidian({ vault: "./test/vaults/folders" });
+        await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.settings.navigationScope = "entireVault";
+        });
     });
 
     async function selectSuggestedFolder(folderName: string): Promise<void> {

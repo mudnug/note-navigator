@@ -21,9 +21,8 @@ describe("Note Navigator delete with orphan attachments and empty folders", func
             plugin.settings.showDeleteNotice = opts.showDeleteNotice ?? true;
             plugin.settings.navigateOnDelete = opts.navigateOnDelete ?? false;
             plugin.settings.maxDirectoryDeleteTraversal = 3;
-            plugin.settings.numberOfDeletedAttachments = 0;
-            plugin.settings.numberOfDeletedFiles = 0;
-            plugin.settings.numberOfDeletedFolders = 0;
+            plugin.settings.statisticsStorageMode = 'pluginStorage';
+            plugin.statisticsStorage.reset();
         }, options);
     }
 
@@ -74,17 +73,18 @@ describe("Note Navigator delete with orphan attachments and empty folders", func
         await browser.waitUntil(async function () {
             const deleted = await browser.executeObsidian(({ app }) => {
                 const plugin = app.plugins.getPlugin("note-navigator");
-                return plugin.settings.numberOfDeletedFiles;
+                return plugin.statisticsStorage.get('numberOfDeletedFiles');
             });
             return deleted === 1;
         });
 
         const stats = await browser.executeObsidian(({ app }) => {
             const plugin = app.plugins.getPlugin("note-navigator");
+            const all = plugin.statisticsStorage.getAll();
             return {
-                files: plugin.settings.numberOfDeletedFiles,
-                attachments: plugin.settings.numberOfDeletedAttachments,
-                folders: plugin.settings.numberOfDeletedFolders,
+                files: all.numberOfDeletedFiles,
+                attachments: all.numberOfDeletedAttachments,
+                folders: all.numberOfDeletedFolders,
             };
         });
         expect(stats.files).toBe(1);
