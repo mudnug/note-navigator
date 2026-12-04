@@ -7,6 +7,8 @@ describe("Note Navigator folder operations", function () {
         await browser.executeObsidian(({ app }) => {
             const plugin = app.plugins.getPlugin("note-navigator");
             plugin.settings.navigationScope = "entireVault";
+            plugin.settings.removeEmptyFolders = false;
+            plugin.settings.showConfirmationPrompt = false;
         });
     });
 
