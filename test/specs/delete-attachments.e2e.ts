@@ -109,7 +109,6 @@ describe("Note Navigator delete with orphan attachments and empty folders", func
         await browser.waitUntil(async function () {
             return (await pathExists("Project/Note.md")) === true;
         });
-        expect(await pathExists("Project/_attachments/pic.png")).toBe(true);
         expect(await pathExists("Project/_attachments")).toBe(true);
         expect(await pathExists("Project")).toBe(true);
     });

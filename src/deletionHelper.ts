@@ -234,7 +234,14 @@ export class DeletionHelper {
 			for (const path of snapshot.folders) folders.add(path);
 			for (const file of snapshot.files) files.push(file);
 		}
-		for (const path of Array.from(folders).sort((a, b) => a.split('/').length - b.split('/').length)) {
+		const allFolders = new Set<string>(folders);
+		for (const path of folders) {
+			const parts = path.split('/');
+			for (let i = 1; i < parts.length; i++) {
+				allFolders.add(parts.slice(0, i).join('/'));
+			}
+		}
+		for (const path of Array.from(allFolders).sort((a, b) => a.split('/').length - b.split('/').length)) {
 			if (this.app.vault.getAbstractFileByPath(path)) {
 				continue;
 			}
@@ -321,3 +328,4 @@ export class DeletionHelper {
 		});
 	}
 }
+
