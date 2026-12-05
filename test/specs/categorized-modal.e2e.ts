@@ -44,6 +44,9 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         await input.click();
         await input.addValue(query);
         await browser.keys("Enter");
+        await browser.waitUntil(async function () {
+            return (await input.getValue()).includes(query);
+        });
     }
 
     async function pressModalKey(options: { key: string; ctrlKey?: boolean; shiftKey?: boolean }): Promise<void> {
@@ -271,6 +274,12 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         });
         await openModal();
 
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }, selector) => {
+                const buttons = Array.from(document.querySelectorAll(selector + " button"));
+                return buttons.some((button) => button.textContent?.trim() === "Custom Action");
+            }, ".qcn-buttons");
+        });
         await clickButton(".qcn-buttons", "Custom Action");
 
         await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
