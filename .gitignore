@@ -38,3 +38,6 @@ tsconfig.tsbuildinfo
 
 # wdio-obsidian-service downloaded Obsidian binaries
 .obsidian-cache/
+
+# Obsidian runtime config inside test vaults (generated at runtime)
+test/vaults/*/.obsidian/
