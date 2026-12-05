@@ -1,14 +1,36 @@
 import { browser, expect } from "@wdio/globals";
 
 describe("Note Navigator categorized note modal interactive flows", function () {
+    async function closeAnyModal(): Promise<void> {
+        await browser.executeObsidian(() => {
+            const buttons = Array.from(document.querySelectorAll(".qcn-buttons button"));
+            const cancel = buttons.find((button) => button.textContent?.trim() === "Cancel");
+            (cancel as HTMLButtonElement | undefined)?.click();
+        });
+        await browser.pause(100);
+        await browser.executeObsidian(() => {
+            const buttons = Array.from(document.querySelectorAll(".unsaved-changes-buttons button"));
+            const discard = buttons.find((button) => button.textContent?.trim() === "Discard & close");
+            (discard as HTMLButtonElement | undefined)?.click();
+        });
+        await browser.pause(100);
+    }
+
     beforeEach(async function () {
+        await closeAnyModal();
         await browser.reloadObsidian({ vault: "./test/vaults/categorized" });
-        await browser.executeObsidian(({ app }) => {
+        await browser.executeObsidian(async ({ app }) => {
             const plugin = app.plugins.getPlugin("note-navigator");
             plugin.settings.projectsFolder = "01 🚀 Project";
             plugin.settings.inboxFolder = "00 📥 Inbox/Quicknote";
             plugin.settings.categorizedNoteProjectSelector = "dropdown";
+            plugin.settings.showConfirmationPrompt = true;
+            await plugin.saveSettings();
         });
+    });
+
+    afterEach(async function () {
+        await closeAnyModal();
     });
 
     async function openModal(): Promise<void> {
