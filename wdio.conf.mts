@@ -25,11 +25,15 @@ async function cleanupExistingObsidianProcesses(): Promise<void> {
     });
 }
 
+const shardIndex = Number(process.env.SHARD_INDEX ?? 0);
+const shardTotal = Number(process.env.SHARD_TOTAL ?? 1);
+
 export const config: WebdriverIO.Config = {
     runner: "local",
     framework: "mocha",
     specs: ["./test/specs/**/*.e2e.ts"],
     maxInstances: Number(process.env.WDIO_MAX_INSTANCES ?? 1),
+    shard: shardTotal > 1 ? { index: shardIndex, total: shardTotal } : undefined,
 
     capabilities: [
         {
