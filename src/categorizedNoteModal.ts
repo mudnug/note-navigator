@@ -91,7 +91,10 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 	const buttons = form.createDiv({ cls: 'qcn-buttons' });
 	const createButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Create' });
 	createButton.type = 'button';
-	createButton.addEventListener('click', () => void this.createNote(false));
+	createButton.addEventListener('click', (event) => {
+		const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
+		void this.createNote(modHeld);
+	});
 	const cancelButton = buttons.createEl('button', { text: 'Cancel' });
 	cancelButton.type = 'button';
 	cancelButton.addEventListener('click', () => this.close());

@@ -61,6 +61,24 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         });
     }
 
+    async function clickButtonWithMod(containerSelector: string, text: string): Promise<void> {
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }, selectors) => {
+                const buttons = Array.from(document.querySelectorAll(selectors.container + " button"));
+                const target = buttons.find((button) => button.textContent?.trim() === selectors.text);
+                if (!target) return false;
+                const event = new MouseEvent('click', {
+                    bubbles: true,
+                    cancelable: true,
+                    ctrlKey: true,
+                    metaKey: true,
+                });
+                (target as HTMLButtonElement).dispatchEvent(event);
+                return true;
+            }, { container: containerSelector, text });
+        });
+    }
+
     async function selectProjectFromDropdown(query: string): Promise<void> {
         const input = browser.$(".qcn-project-input");
         await input.click();
@@ -230,6 +248,19 @@ describe("Note Navigator categorized note modal interactive flows", function () 
 
         await browser.waitUntil(async function () {
             return (await activePath()) === "New Tab Note.md";
+        });
+        await expect(browser.$(".qcn-modal")).not.toExist();
+    });
+
+    it("creates and opens the note in a new tab with Mod+click on Create", async function () {
+        await openModal();
+        await browser.$(".qcn-title-input").setValue("Mod Click Note");
+        await typeBody("Opened with mod click");
+
+        await clickButtonWithMod(".qcn-buttons", "Create");
+
+        await browser.waitUntil(async function () {
+            return (await activePath()) === "Mod Click Note.md";
         });
         await expect(browser.$(".qcn-modal")).not.toExist();
     });
