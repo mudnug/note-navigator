@@ -33,6 +33,9 @@ export class CategorizedNoteModal extends Modal {
 	private highlightedIndex = -1;
 	private listboxEl: HTMLElement | null = null;
 	private modalDocument: Document | null = null;
+	private newProjectButton: HTMLButtonElement | null = null;
+	private newProjectInput: HTMLInputElement | null = null;
+	private newProjectMode = false;
 	private projectFieldEl: HTMLElement | null = null;
 	private projectInput: HTMLInputElement | null = null;
 	private projects: ProjectOption[] = [];
@@ -88,13 +91,23 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		hint.createSpan({ text: `${this.modifierKey()}+Enter: create & open` });
 		hint.createSpan({ text: `${this.modifierKey()}+Shift+Enter: create in background` });
 
-	const buttons = form.createDiv({ cls: 'qcn-buttons' });
-	const createButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Create' });
-	createButton.type = 'button';
-	createButton.addEventListener('click', (event) => {
-		const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
-		void this.createNote(modHeld);
-	});
+ 	const buttons = form.createDiv({ cls: 'qcn-buttons' });
+ 	const createButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Create' });
+ 	createButton.type = 'button';
+ 	createButton.addEventListener('click', (event) => {
+   		if (this.newProjectMode) {
+   			const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
+   			void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
+   				if (created) {
+   					this.draftPromoted = true;
+   					void this.createNote(modHeld);
+   				}
+   			});
+   			return;
+   		}
+   		const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
+   		void this.createNote(modHeld);
+   	});
 	const cancelButton = buttons.createEl('button', { text: 'Cancel' });
 	cancelButton.type = 'button';
 	cancelButton.addEventListener('click', () => this.close());
@@ -106,11 +119,29 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 
 		this.scope.register(['Mod'], 'Enter', (event) => {
 			event.preventDefault();
+			if (this.newProjectMode) {
+				void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
+					if (created) {
+						this.draftPromoted = true;
+						void this.createNote(true);
+					}
+				});
+				return false;
+			}
 			void this.createNote(true);
 			return false;
 		});
 		this.scope.register(['Mod', 'Shift'], 'Enter', (event) => {
 			event.preventDefault();
+			if (this.newProjectMode) {
+				void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
+					if (created) {
+						this.draftPromoted = true;
+						void this.createNote(false);
+					}
+				});
+				return false;
+			}
 			void this.createNote(false);
 			return false;
 		});
@@ -372,24 +403,108 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		this.listboxEl = null;
 		this.dropdownEl = null;
 		this.projectInput = null;
+		this.newProjectButton = null;
+		this.newProjectInput = null;
 		this.dropdownOpen = false;
 		this.highlightedIndex = -1;
 
+		const header = field.createDiv({ cls: 'qcn-project-field-header' });
+		const headerRow = header.createDiv({ cls: 'qcn-project-field-header-row' });
+		this.newProjectButton = headerRow.createEl('button', {
+			cls: 'qcn-new-project-btn',
+			text: 'New project',
+		});
+		this.newProjectButton.type = 'button';
+
+		this.newProjectInput = headerRow.createEl('input', {
+			attr: { placeholder: 'Project folder name', type: 'text' },
+			cls: 'qcn-new-project-input',
+		});
+		this.newProjectInput.hidden = true;
+
+		this.newProjectButton.addEventListener('click', () => this.setNewProjectMode(!this.newProjectMode));
+
 		if (this.effectiveProjectSelector() === 'listbox') {
-			this.listboxEl = field.createDiv({ cls: 'qcn-project-listbox' });
+			this.listboxEl = header.createDiv({ cls: 'qcn-project-listbox' });
 			this.renderListbox();
+			this.applyNewProjectMode();
 			return;
 		}
 
-		this.projectInput = field.createEl('input', { cls: 'qcn-project-input' });
+		this.projectInput = header.createEl('input', { cls: 'qcn-project-input' });
 		this.projectInput.type = 'text';
 		this.projectInput.addEventListener('focus', () => this.openDropdown());
 		this.projectInput.addEventListener('click', () => this.openDropdown());
 		this.projectInput.addEventListener('input', () => this.renderDropdown(this.projectInput?.value ?? ''));
 		this.projectInput.addEventListener('keydown', this.projectInputKeydownHandler);
 		this.projectInput.addEventListener('focusout', this.projectInputBlurHandler);
-		this.dropdownEl = field.createDiv({ cls: 'qcn-project-dropdown' });
+		this.dropdownEl = header.createDiv({ cls: 'qcn-project-dropdown' });
 		this.updateProjectInput();
+		this.applyNewProjectMode();
+	}
+
+	private setNewProjectMode(enabled: boolean): void {
+		this.newProjectMode = enabled;
+		this.applyNewProjectMode();
+		if (enabled) {
+			this.closeDropdown();
+			this.modalDocument?.defaultView?.setTimeout(() => this.newProjectInput?.focus(), 0);
+		} else if (this.newProjectInput) {
+			this.newProjectInput.value = '';
+		}
+	}
+
+	private applyNewProjectMode(): void {
+		const enabled = this.newProjectMode;
+		if (this.newProjectButton) this.newProjectButton.setText(enabled ? 'Use existing' : 'New project');
+		if (this.newProjectInput) this.newProjectInput.hidden = !enabled;
+		this.setProjectSelectorDisabled(enabled);
+	}
+
+	private setProjectSelectorDisabled(disabled: boolean): void {
+		if (this.projectInput) this.projectInput.disabled = disabled;
+		if (this.listboxEl) {
+			this.listboxEl.toggleClass('is-disabled', disabled);
+			this.listboxEl.setAttribute('aria-disabled', String(disabled));
+		}
+	}
+
+	private async createProject(inputName: string): Promise<boolean> {
+		const name = inputName.trim();
+		const hasControlCharacters = [...name].some((character) => {
+			const code = character.charCodeAt(0);
+			return code < 32 || code === 127;
+		});
+		if (!name || name === '.' || name === '..' || /[\\/:*?"<>|]/.test(name) || hasControlCharacters || name.endsWith('.')) {
+			new Notice('Enter a valid project folder name.');
+			return false;
+		}
+
+		const projectsFolder = this.projectsFolder ? normalizePath(this.projectsFolder) : '';
+		const projectPath = normalizePath(projectsFolder ? `${projectsFolder}/${name}` : name);
+		if (this.app.vault.getAbstractFileByPath(projectPath)) {
+			new Notice(`A folder named "${name}" already exists.`);
+			return false;
+		}
+
+		try {
+			await this.ensureFolderExists(projectPath);
+			this.newProjectMode = false;
+			await this.refreshProjects(projectPath);
+			return true;
+		} catch (error) {
+			new Notice(this.errorMessage(error));
+			return false;
+		}
+	}
+
+	private async refreshProjects(selectedProjectPath: string): Promise<void> {
+		this.projects = this.buildProjectOptions();
+		this.selectedProject =
+			this.projects.find((option) => option.path === selectedProjectPath) ??
+			this.determinePreselection();
+		this.reorderProjects();
+		this.renderProjectField();
 	}
 
 	private readonly windowResizeHandler = (): void => {

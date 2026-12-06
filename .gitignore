@@ -41,3 +41,6 @@ tsconfig.tsbuildinfo
 
 # Obsidian runtime config inside test vaults (generated at runtime)
 test/vaults/*/.obsidian/
+
+# e2e failure screenshots
+test/screenshots/

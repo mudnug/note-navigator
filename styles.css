@@ -137,8 +137,14 @@ input.note-navigator-delete-depth-input.setting-input-invalid {
 .qcn-modal .qcn-body-editor .cm-scroller::-webkit-scrollbar-track { background: transparent; }
 .qcn-modal .qcn-body-editor .cm-editor .cm-content { padding: 0; }
 .qcn-project-field { position: relative; }
+.qcn-project-field-header { display: flex; flex-direction: column; gap: 4px; }
+.qcn-project-field-header-row { display: flex; align-items: center; gap: 6px; }
+.qcn-new-project-btn { padding: 4px 8px; font-size: 12px; }
+.qcn-new-project-input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 6px; color: var(--text-normal); font-size: 13px; }
+.qcn-new-project-input:focus { border-color: var(--color-accent); }
 .qcn-project-input { padding: 8px 10px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 6px; cursor: pointer; }
 .qcn-project-input:focus { border-color: var(--color-accent); }
+.qcn-project-input:disabled { opacity: 0.5; cursor: default; }
 .qcn-project-dropdown {
 	position: fixed;
 	max-height: 240px; overflow-y: auto;
@@ -155,6 +161,7 @@ input.note-navigator-delete-depth-input.setting-input-invalid {
 	background: var(--background-primary); border: 1px solid var(--background-modifier-border);
 	border-radius: 6px;
 }
+.qcn-project-listbox.is-disabled { opacity: 0.5; pointer-events: none; }
 .qcn-project-listbox-item { padding: 8px 10px; cursor: pointer; font-size: 13px; color: var(--text-normal); }
 .qcn-project-listbox-item:hover { background: var(--background-modifier-hover); }
 .qcn-project-listbox-item.selected { font-weight: 600; color: var(--text-accent); background: var(--background-modifier-hover); }

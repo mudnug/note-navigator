@@ -1,5 +1,6 @@
 import * as path from "path";
 import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
 
 async function cleanupExistingObsidianProcesses(): Promise<void> {
     return new Promise((resolve) => {
@@ -60,15 +61,21 @@ export const config: WebdriverIO.Config = {
         await cleanupExistingObsidianProcesses();
     },
 
-    afterTest: async () => {
+    afterTest: async (test, context, { passed }) => {
+        if (!passed) {
+            await mkdir(path.resolve("./test/screenshots"), { recursive: true });
+            const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+            const filePath = path.resolve(`./test/screenshots/${test.title.replace(/[^a-z0-9]+/gi, "_")}-${timestamp}.png`);
+            await (browser as any).saveScreenshot(filePath).catch(() => undefined);
+        }
         await browser.executeObsidian(({ app }) => {
             const leaves = app.workspace.getLeavesOfType("markdown");
             for (const leaf of leaves) {
                 leaf.detach();
             }
             const emptyLeaves = app.workspace.getLeavesOfType("empty");
-            for (const leaf of emptyLeaves) {
-                leaf.detach();
+            for (const emptyLeaf of emptyLeaves) {
+                emptyLeaf.detach();
             }
         });
         await browser.pause(200);

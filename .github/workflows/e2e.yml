@@ -42,3 +42,11 @@ jobs:
           '
         env:
           WDIO_MAX_INSTANCES: 2
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-screenshots
+          path: test/screenshots/
+          if-no-files-found: ignore

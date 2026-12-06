@@ -62,21 +62,28 @@ describe("Note Navigator categorized note modal interactive flows", function () 
     }
 
     async function clickButtonWithMod(containerSelector: string, text: string): Promise<void> {
-        await browser.waitUntil(async function () {
-            return await browser.executeObsidian(({ app }, selectors) => {
-                const buttons = Array.from(document.querySelectorAll(selectors.container + " button"));
-                const target = buttons.find((button) => button.textContent?.trim() === selectors.text);
-                if (!target) return false;
-                const event = new MouseEvent('click', {
-                    bubbles: true,
-                    cancelable: true,
-                    ctrlKey: true,
-                    metaKey: true,
-                });
-                (target as HTMLButtonElement).dispatchEvent(event);
-                return true;
-            }, { container: containerSelector, text });
-        });
+        // Find the button using WebDriverIO selector and filter by text
+        const buttons = await browser.$$(containerSelector + " button");
+        let targetButton = null;
+        for (const btn of buttons) {
+            if ((await btn.getText()) === text) {
+                targetButton = btn;
+                break;
+            }
+        }
+        
+        if (!targetButton) {
+            throw new Error(`Button with text "${text}" not found in ${containerSelector}`);
+        }
+        
+        // Use WebDriver's Actions API to simulate Mod+click (Control key code: \uE009)
+        await browser.performActions([
+            { type: 'key', id: 'keyboard', actions: [{ type: 'keyDown', value: '\uE009' }] }
+        ]);
+        await targetButton.click();
+        await browser.performActions([
+            { type: 'key', id: 'keyboard', actions: [{ type: 'keyUp', value: '\uE009' }] }
+        ]);
     }
 
     async function selectProjectFromDropdown(query: string): Promise<void> {

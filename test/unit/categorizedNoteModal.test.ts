@@ -22,6 +22,13 @@ function makeApp(root: TFolder, activePath?: string) {
 				return entry && 'children' in entry ? (entry as TFolder) : null;
 			},
 			getRoot: () => root,
+			createFolder: async (path: string) => {
+				const parentPath = path.split('/').slice(0, -1).join('/');
+				const parent = byPath.get(parentPath) as TFolder;
+				const folder = createMockFolder(path, parent);
+				byPath.set(path, folder);
+				return folder;
+			},
 		},
 		workspace: {
 			getActiveFile: () => activeFile,
@@ -31,6 +38,7 @@ function makeApp(root: TFolder, activePath?: string) {
 
 type ModalInternals = {
 	buildProjectOptions: () => Array<{ id: string; isInbox: boolean; label: string; path: string }>;
+	createProject: (name: string) => Promise<void>;
 	datePrefix: () => string;
 	deriveWords: (body: string) => string;
 	determinePreselection: () => { id: string; isInbox: boolean; label: string; path: string } | null;
@@ -119,6 +127,29 @@ describe('CategorizedNoteModal pure helpers', () => {
 
 		modal.reorderProjects();
 		expect(modal.projects.map(p => p.id)).toEqual(['inbox', 'current-folder', 'Alpha', 'Beta']);
+	});
+
+	it('creates a project folder under the configured folder and selects it', async () => {
+		const root = createMockFolder('');
+		createMockFolder('Projects', root);
+		const app = makeApp(root);
+		const modal = new CategorizedNoteModal(app, () => {}, 'Projects', 'Inbox') as unknown as ModalInternals;
+
+		await modal.createProject('Product Launch');
+
+		expect(app.vault.getFolderByPath('Projects/Product Launch')).not.toBeNull();
+		expect(modal.selectedProject?.path).toBe('Projects/Product Launch');
+	});
+
+	it('creates a project folder at the vault root when no projects folder is configured', async () => {
+		const root = createMockFolder('');
+		const app = makeApp(root);
+		const modal = new CategorizedNoteModal(app, () => {}, '', 'Inbox') as unknown as ModalInternals;
+
+		await modal.createProject('Root Project');
+
+		expect(app.vault.getFolderByPath('Root Project')).not.toBeNull();
+		expect(modal.selectedProject?.path).toBe('Root Project');
 	});
 
 	it('detects unsaved content only when title or body differs from default', () => {
