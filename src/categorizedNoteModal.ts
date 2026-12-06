@@ -183,11 +183,13 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		this.draftLeaf = null;
 		this.markdownView = null;
 
-		if (this.draftFile && !this.draftPromoted) {
+		if (this.draftFile) {
 			try {
 				const existing = this.app.vault.getAbstractFileByPath(this.draftFile.path);
 				if (existing) {
-					void this.app.fileManager.trashFile(this.draftFile);
+					void this.app.fileManager.trashFile(this.draftFile).catch(() => {
+						// Ignore draft cleanup errors
+					});
 				}
 			} catch {
 				// Ignore draft cleanup errors
@@ -757,7 +759,17 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 				const leaf = this.app.workspace.getLeaf('tab');
 				await leaf.openFile(file);
 			} else {
-				new Notice(`Created: ${fullPath}`);
+				const fragment = new DocumentFragment();
+				const noticeContent = fragment.createDiv({ cls: 'note-navigator-created-notice' });
+				noticeContent.createDiv({ text: `Created: ${fullPath}` });
+				const notice = new Notice(fragment, 0);
+				const dismissTimeout = window.setTimeout(() => notice.hide(), 5000);
+				noticeContent.addEventListener('click', () => {
+					window.clearTimeout(dismissTimeout);
+					notice.hide();
+					const leaf = this.app.workspace.getLeaf('tab');
+					void leaf.openFile(file);
+				});
 			}
 			this.close();
 		} catch (error) {

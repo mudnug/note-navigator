@@ -76,6 +76,10 @@
 	padding-inline-start: 20px;
 }
 
+.note-navigator-created-notice {
+	cursor: pointer;
+}
+
 .note-navigator-support-section {
 	margin-top: 1rem;
 }

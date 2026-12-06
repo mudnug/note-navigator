@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, TAbstractFile, TFolder } from 'obsidian';
+import type { App, TAbstractFile, TFile, TFolder } from 'obsidian';
 
 import { CategorizedNoteModal } from '../../src/categorizedNoteModal';
 import { createMockFile, createMockFolder, indexVaultTree } from './helpers';
@@ -7,6 +7,7 @@ import { createMockFile, createMockFolder, indexVaultTree } from './helpers';
 function makeApp(root: TFolder, activePath?: string) {
 	const byPath = indexVaultTree(root);
 	const activeFile = activePath ? (byPath.get(activePath) ?? null) : null;
+	const trashFile = vi.fn(async () => {});
 
 	return {
 		fileManager: {
@@ -14,6 +15,7 @@ function makeApp(root: TFolder, activePath?: string) {
 				const file = sourcePath ? byPath.get(sourcePath) : null;
 				return file?.parent ?? root;
 			},
+			trashFile,
 		},
 		vault: {
 			getAbstractFileByPath: (path: string): TAbstractFile | null => byPath.get(path) ?? null,
@@ -33,7 +35,8 @@ function makeApp(root: TFolder, activePath?: string) {
 		workspace: {
 			getActiveFile: () => activeFile,
 		},
-	} as unknown as App;
+		trashFile,
+	} as unknown as App & { trashFile: ReturnType<typeof vi.fn> };
 }
 
 type ModalInternals = {
@@ -48,6 +51,8 @@ type ModalInternals = {
 	hasUnsavedContent: () => boolean;
 	isMarkdownOnlyLine: (line: string) => boolean;
 	markdownView: { editor: { getValue: () => string } } | null;
+	draftFile: TFile | null;
+	draftPromoted: boolean;
 	projects: Array<{ id: string; isInbox: boolean; label: string; path: string }>;
 	reorderProjects: () => void;
 	selectedProject: { id: string; isInbox: boolean; label: string; path: string } | null;
@@ -166,5 +171,34 @@ describe('CategorizedNoteModal pure helpers', () => {
 		modal.titleInput = { value: '2026-12-03 ' };
 		modal.markdownView = { editor: { getValue: () => 'Draft body' } };
 		expect(modal.hasUnsavedContent()).toBe(true);
+	});
+
+	it('trashes a leftover draft on close even when it was promoted', () => {
+		const root = createMockFolder('');
+		const draft = createMockFile('.drafts/quick-note-draft-123.md', root);
+		const app = makeApp(root) as unknown as App & { trashFile: ReturnType<typeof vi.fn> };
+		const trashFile = app.trashFile;
+		const modal = new CategorizedNoteModal(app, () => {}, 'Projects', 'Inbox') as unknown as ModalInternals;
+
+		modal.draftFile = draft;
+		modal.draftPromoted = true;
+		modal.onClose();
+
+		expect(trashFile).toHaveBeenCalledWith(draft);
+		expect(modal.draftFile).toBeNull();
+		expect(modal.draftPromoted).toBe(false);
+	});
+
+	it('does not call trashFile when there is no draft file', () => {
+		const root = createMockFolder('');
+		const app = makeApp(root) as unknown as App & { trashFile: ReturnType<typeof vi.fn> };
+		const trashFile = app.trashFile;
+		const modal = new CategorizedNoteModal(app, () => {}, 'Projects', 'Inbox') as unknown as ModalInternals;
+
+		modal.draftFile = null;
+		modal.draftPromoted = true;
+		modal.onClose();
+
+		expect(trashFile).not.toHaveBeenCalled();
 	});
 });
