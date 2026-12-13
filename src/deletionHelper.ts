@@ -139,7 +139,11 @@ export class DeletionHelper {
 				if (item instanceof TFolder && !this.fileHelper.isFolderCurrentlyEmpty(item)) {
 					continue;
 				}
-				await this.app.fileManager.trashFile(item);
+				const trashed = await this.app.fileManager.trashFile(item);
+				// trashing fails, e.g. system trash for a file outside the vault.
+				if (trashed === false) {
+					continue;
+				}
 				deletedItems.push(item);
 				snapshots.push(snapshot);
 			} catch (error) {

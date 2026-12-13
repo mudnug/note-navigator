@@ -17,6 +17,7 @@ function makeApp(root: TFolder, caches: Map<string, CachedMetadata> = new Map())
 			trashFile: vi.fn(async (item: TAbstractFile) => {
 				trashed.push(item);
 				byPath.delete(item.path);
+				return true;
 			}),
 		},
 		metadataCache: {
@@ -189,6 +190,21 @@ describe('DeletionHelper', () => {
 			expect(deleted).toEqual([]);
 			expect(notices.some(n => String(n.message).includes('An error occurred while deleting file.'))).toBe(true);
 			errSpy.mockRestore();
+		});
+
+		it('does not show the undo notice when trashFile resolves false', async () => {
+			// Obsidian shows its own error notice and resolves false when the file
+			// cannot be trashed (e.g. system trash for a file outside the vault).
+			const root = createMockFolder('');
+			const note = createMockFile('note.md', root);
+			const { app } = makeApp(root);
+			(app.fileManager.trashFile as ReturnType<typeof vi.fn>).mockResolvedValueOnce(false);
+
+			const helper = new DeletionHelper(app, { ...DEFAULT_SETTINGS, showDeleteNotice: true });
+			const deleted = await helper.deleteBatch([note], 0, true);
+
+			expect(deleted).toEqual([]);
+			expect(notices).toEqual([]);
 		});
 	});
 
