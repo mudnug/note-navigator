@@ -3,6 +3,13 @@ import { browser, expect } from "@wdio/globals";
 describe("Note Navigator categorized note modal", function () {
     beforeEach(async function () {
         await browser.reloadObsidian({ vault: "./test/vaults/simple" });
+        await browser.executeObsidian(async ({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.settings.categorizedNoteDefaultFolder = "currentFolder";
+            plugin.settings.categorizedNoteFallbackFolder = "currentFolder";
+            plugin.settings.categorizedNoteLastSelectedFolder = null;
+            await plugin.saveSettings();
+        });
     });
 
     it("opens the categorized note modal via command", async function () {

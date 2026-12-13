@@ -675,6 +675,15 @@ export default class NoteNavigator extends Plugin {
 			[...this.categorizedNoteModalButtons.values()],
 			() => this.shouldAddProjectLinkFirstLine(),
 			this.settings.categorizedNoteProjectSelector,
+			this.settings.categorizedNoteDefaultFolder,
+			this.settings.categorizedNoteLastSelectedFolder,
+			async (defaultFolder, lastSelected) => {
+				this.settings.categorizedNoteDefaultFolder = defaultFolder;
+				if (lastSelected) this.settings.categorizedNoteLastSelectedFolder = lastSelected;
+				await this.saveSettings();
+				this.refreshSettingsTab();
+			},
+			this.settings.categorizedNoteFallbackFolder,
 		);
 		this.categorizedNoteModal = modal;
 		modal.open();

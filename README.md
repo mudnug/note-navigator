@@ -89,6 +89,8 @@ Command palette and hotkey assignment interface for Note Navigator commands.
 ### Categorized Notes
 - **Projects folder:** Choose the folder that contains project folders for categorized notes.
 - **Inbox folder:** Choose where inbox notes and temporary drafts are stored.
+- **Default folder:** Choose which folder is preselected in the categorized note modal: Current folder, Inbox, Last selected folder, or Prefer current project. The mode can also be changed in the modal below the project selector; that change is saved when the note is created.
+- **Fallback folder:** Choose Current folder or Inbox (default Current folder). Used instead of Last selected folder when no folder is stored or it no longer exists, and instead of Prefer current project when the active note is not inside a project folder. This is set in Settings only and is shown when the default folder is Last selected folder or Prefer current project.
 
 ### Navigation
 - **Navigation Scope:** Choose between navigating within the **entire vault** or the **active folder**.

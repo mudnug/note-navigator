@@ -18,6 +18,7 @@ import type {
 	CategorizedNoteModalButton,
 	CategorizedNoteValues,
 } from './api';
+import type { CategorizedNoteDefaultFolder, CategorizedNoteFallbackFolder, CategorizedNoteLastSelectedFolder } from './settings';
 
 interface ProjectOption {
 	id: string;
@@ -26,8 +27,17 @@ interface ProjectOption {
 	path: string;
 }
 
+/**
+ * Where a created categorized note is sent once it is written to the vault.
+ * - `foreground`: a new tab that is brought to the foreground.
+ * - `background`: a new tab that stays behind the currently active note.
+ * - `notice`: no tab, only a dismissible notice linking to the new note.
+ */
+export type NoteOpenTarget = 'foreground' | 'background' | 'notice';
+
 export class CategorizedNoteModal extends Modal {
 	private bodyContainerEl: HTMLElement | null = null;
+	private defaultFolderSelect: HTMLSelectElement | null = null;
 	private dropdownEl: HTMLElement | null = null;
 	private dropdownOpen = false;
 	private highlightedIndex = -1;
@@ -36,6 +46,7 @@ export class CategorizedNoteModal extends Modal {
 	private newProjectButton: HTMLButtonElement | null = null;
 	private newProjectInput: HTMLInputElement | null = null;
 	private newProjectMode = false;
+	private pendingDefaultFolder: CategorizedNoteDefaultFolder = 'currentFolder';
 	private projectFieldEl: HTMLElement | null = null;
 	private projectInput: HTMLInputElement | null = null;
 	private projects: ProjectOption[] = [];
@@ -49,6 +60,7 @@ export class CategorizedNoteModal extends Modal {
 	private markdownView: MarkdownView | null = null;
 	private draftPromoted = false;
 	private editorChangeRef: EventRef | null = null;
+	private previousActiveLeaf: WorkspaceLeaf | null = null;
 
 	constructor(
 		app: App,
@@ -59,11 +71,20 @@ export class CategorizedNoteModal extends Modal {
 		private buttons: CategorizedNoteModalButton[] = [],
 		private shouldAddProjectLinkFirstLine: () => boolean = () => false,
 		private configuredProjectSelector: 'dropdown' | 'listbox' = 'dropdown',
+		private configuredDefaultFolder: CategorizedNoteDefaultFolder = 'currentFolder',
+		private lastSelectedFolder: CategorizedNoteLastSelectedFolder | null = null,
+		private onCreatePersist?: (defaultFolder: CategorizedNoteDefaultFolder, lastSelected: CategorizedNoteLastSelectedFolder | null) => void | Promise<void>,
+		private fallbackFolder: CategorizedNoteFallbackFolder = 'currentFolder',
 	) {
 		super(app);
+		this.pendingDefaultFolder = this.normalizeDefaultFolder(this.configuredDefaultFolder);
 	}
 
 	onOpen(): void {
+		// Remembered before the draft tab steals focus so background creates can
+		// hand focus back to the note the user was reading.
+		this.previousActiveLeaf = this.app.workspace.getMostRecentLeaf() ?? null;
+
 		const { contentEl } = this;
 		contentEl.empty();
 		this.titleEl.setText('Categorized note');
@@ -87,6 +108,25 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		this.projectFieldEl = projectField;
 		this.renderProjectField();
 
+		const defaultFolderField = form.createDiv({ cls: 'qcn-default-folder-field' });
+		defaultFolderField.createEl('label', { text: 'Default folder:' });
+		this.defaultFolderSelect = defaultFolderField.createEl('select', { cls: 'qcn-default-folder-select' });
+		const defaultFolderOptions: { label: string; value: CategorizedNoteDefaultFolder }[] = [
+			{ label: 'Current folder', value: 'currentFolder' },
+			{ label: 'Inbox', value: 'inbox' },
+			{ label: 'Last selected folder', value: 'lastSelectedFolder' },
+			{ label: 'Prefer current project', value: 'preferCurrentProject' },
+		];
+		for (const option of defaultFolderOptions) {
+			const optionEl = this.defaultFolderSelect.createEl('option', { text: option.label });
+			optionEl.value = option.value;
+		}
+		this.defaultFolderSelect.value = this.pendingDefaultFolder;
+		this.defaultFolderSelect.addEventListener('change', () => {
+			this.pendingDefaultFolder = this.normalizeDefaultFolder(this.defaultFolderSelect?.value);
+			this.applyDefaultFolderPreselection();
+		});
+
 		const hint = form.createDiv({ cls: 'qcn-hint' });
 		hint.createSpan({ text: `${this.modifierKey()}+Enter: create & open` });
 		hint.createSpan({ text: `${this.modifierKey()}+Shift+Enter: create in background` });
@@ -95,18 +135,18 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
  	const createButton = buttons.createEl('button', { cls: 'mod-cta', text: 'Create' });
  	createButton.type = 'button';
  	createButton.addEventListener('click', (event) => {
+   		const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
+   		const target: NoteOpenTarget = modHeld ? 'foreground' : 'notice';
    		if (this.newProjectMode) {
-   			const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
    			void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
    				if (created) {
    					this.draftPromoted = true;
-   					void this.createNote(modHeld);
+   					void this.createNote(target);
    				}
    			});
    			return;
    		}
-   		const modHeld = Platform.isMacOS ? (event as MouseEvent).metaKey : (event as MouseEvent).ctrlKey;
-   		void this.createNote(modHeld);
+   		void this.createNote(target);
    	});
 	const cancelButton = buttons.createEl('button', { text: 'Cancel' });
 	cancelButton.type = 'button';
@@ -123,12 +163,12 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 				void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
 					if (created) {
 						this.draftPromoted = true;
-						void this.createNote(true);
+						void this.createNote('foreground');
 					}
 				});
 				return false;
 			}
-			void this.createNote(true);
+			void this.createNote('foreground');
 			return false;
 		});
 		this.scope.register(['Mod', 'Shift'], 'Enter', (event) => {
@@ -137,12 +177,12 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 				void this.createProject(this.newProjectInput?.value ?? '').then((created) => {
 					if (created) {
 						this.draftPromoted = true;
-						void this.createNote(false);
+						void this.createNote('background');
 					}
 				});
 				return false;
 			}
-			void this.createNote(false);
+			void this.createNote('background');
 			return false;
 		});
 		this.scope.register([], 'Escape', () => {
@@ -182,6 +222,7 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		this.draftLeaf?.detach();
 		this.draftLeaf = null;
 		this.markdownView = null;
+		this.previousActiveLeaf = null;
 
 		if (this.draftFile) {
 			try {
@@ -200,6 +241,7 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 
 		this.titleEl.empty();
 		this.contentEl.empty();
+		this.defaultFolderSelect = null;
 		this.onDismiss();
 	}
 
@@ -222,7 +264,7 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 			},
 			onSave: () => {
 				confirmModal.close();
-				void this.createNote(false);
+				void this.createNote('notice');
 			},
 		});
 		confirmModal.open();
@@ -339,17 +381,69 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		return options;
 	}
 
-	private determinePreselection(): ProjectOption | null {
-		const activeFile = this.app.workspace.getActiveFile();
-		const activePath = activeFile?.path ?? '';
-		const projectsFolder = normalizePath(this.projectsFolder);
-		const prefix = projectsFolder ? `${projectsFolder}/` : '';
-		if (activePath && (projectsFolder ? activePath.startsWith(prefix) : true)) {
-			const projectName = activePath.slice(prefix.length).split('/')[0];
-			const match = this.projects.find((option) => !option.isInbox && option.id === projectName);
-			if (match) return match;
+	private normalizeDefaultFolder(value: unknown): CategorizedNoteDefaultFolder {
+		const valid: CategorizedNoteDefaultFolder[] = ['currentFolder', 'inbox', 'lastSelectedFolder', 'preferCurrentProject'];
+		return valid.includes(value as CategorizedNoteDefaultFolder) ? value as CategorizedNoteDefaultFolder : 'currentFolder';
+	}
+
+	private normalizeFallbackFolder(value: unknown): CategorizedNoteFallbackFolder {
+		return value === 'inbox' ? 'inbox' : 'currentFolder';
+	}
+
+	private resolveFallbackFolder(fallback: CategorizedNoteFallbackFolder): ProjectOption | null {
+		const normalized = this.normalizeFallbackFolder(fallback);
+		return this.projects.find((option) => option.id === (normalized === 'inbox' ? 'inbox' : 'current-folder')) ?? null;
+	}
+
+	private resolveLastSelected(): ProjectOption | null {
+		const last = this.lastSelectedFolder;
+		if (!last || (!last.id && !last.path)) return null;
+		if (last.id === 'inbox' || last.id === 'current-folder') {
+			const synthetic = this.projects.find((option) => option.isInbox && option.id === last.id);
+			if (synthetic) return synthetic;
 		}
 		return (
+			this.projects.find((option) => !option.isInbox && option.path === last.path) ??
+			this.projects.find((option) => !option.isInbox && option.id === last.id) ??
+			null
+		);
+	}
+
+	private applyDefaultFolderPreselection(): void {
+		if (this.dropdownOpen) this.closeDropdown();
+		if (this.projects.length === 0) return;
+		this.selectedProject = this.determinePreselection(this.pendingDefaultFolder);
+		this.reorderProjects();
+		if (this.effectiveProjectSelector() === 'listbox') {
+			this.renderListbox();
+		} else {
+			this.updateProjectInput();
+		}
+	}
+
+	private determinePreselection(mode: CategorizedNoteDefaultFolder = this.pendingDefaultFolder): ProjectOption | null {
+		const normalizedMode = this.normalizeDefaultFolder(mode);
+		let resolved: ProjectOption | null;
+		if (normalizedMode === 'currentFolder') {
+			resolved = this.projects.find((option) => option.id === 'current-folder') ?? null;
+		} else if (normalizedMode === 'inbox') {
+			resolved = this.projects.find((option) => option.id === 'inbox') ?? null;
+		} else if (normalizedMode === 'lastSelectedFolder') {
+			resolved = this.resolveLastSelected() ?? this.resolveFallbackFolder(this.fallbackFolder);
+		} else {
+			const activePath = this.app.workspace.getActiveFile()?.path ?? '';
+			const projectsFolder = normalizePath(this.projectsFolder);
+			const prefix = projectsFolder ? `${projectsFolder}/` : '';
+			if (activePath && (projectsFolder ? activePath.startsWith(prefix) : true)) {
+				const projectName = activePath.slice(prefix.length).split('/')[0];
+				resolved = this.projects.find((option) => !option.isInbox && option.id === projectName) ?? null;
+				if (resolved) return resolved;
+			}
+			// Outside a project folder, use the configured fallback.
+			resolved = this.resolveFallbackFolder(this.fallbackFolder);
+		}
+		return (
+			resolved ??
 			this.projects.find((option) => option.id === 'current-folder') ??
 			this.projects.find((option) => option.id === 'inbox') ??
 			this.projects[0] ??
@@ -387,7 +481,7 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 	}
 
 	private getProjectDisplayValue(option: ProjectOption): string {
-		return option.id === 'inbox' || option.id === 'current-folder'
+		return option.isInbox || option.id === 'inbox' || option.id === 'current-folder'
 			? `${option.label} — ${option.path}`
 			: option.path;
 	}
@@ -728,7 +822,7 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 		};
 	}
 
-	private async createNote(openInNewTab: boolean): Promise<void> {
+	private async createNote(target: NoteOpenTarget): Promise<void> {
 		const folderPath = this.selectedProject?.path ?? '';
 		try {
 			await this.ensureFolderExists(folderPath);
@@ -745,6 +839,12 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 			}
 			const file = await this.app.vault.create(fullPath, content);
 			this.draftPromoted = true;
+			await this.onCreatePersist?.(
+				this.pendingDefaultFolder,
+				this.pendingDefaultFolder === 'lastSelectedFolder' && this.selectedProject
+					? { id: this.selectedProject.id, path: this.selectedProject.path }
+					: null,
+			);
 
 			// The draft has been promoted to the final note, remove it
 			try {
@@ -755,9 +855,9 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 			} catch {
 				// Ignore draft cleanup errors
 			}
-			if (openInNewTab) {
-				const leaf = this.app.workspace.getLeaf('tab');
-				await leaf.openFile(file);
+			const restoreLeaf = target === 'background' ? this.previousActiveLeaf : null;
+			if (target !== 'notice') {
+				await this.openInTab(file, target);
 			} else {
 				const fragment = new DocumentFragment();
 				const noticeContent = fragment.createDiv({ cls: 'note-navigator-created-notice' });
@@ -767,14 +867,23 @@ this.bodyContainerEl = bodyField.createDiv({ cls: 'qcn-body-editor' });
 				noticeContent.addEventListener('click', () => {
 					window.clearTimeout(dismissTimeout);
 					notice.hide();
-					const leaf = this.app.workspace.getLeaf('tab');
-					void leaf.openFile(file);
+					void this.openInTab(file, 'foreground');
 				});
 			}
 			this.close();
+			// Closing the modal detaches the draft tab, which can pull focus onto
+			// the freshly created tab. Hand the foreground back for background creates.
+			if (restoreLeaf) {
+				this.app.workspace.setActiveLeaf(restoreLeaf, { focus: false });
+			}
 		} catch (error) {
 			new Notice(this.errorMessage(error));
 		}
+	}
+
+	private async openInTab(file: TFile, target: 'foreground' | 'background'): Promise<void> {
+		const leaf = this.app.workspace.getLeaf('tab');
+		await leaf.openFile(file, { active: target === 'foreground' });
 	}
 
 	private errorMessage(error: unknown): string {

@@ -4,7 +4,19 @@ import { PluginSettingTab, SettingPage } from 'obsidian';
 import NoteNavigator from './main';
 import { StatsKey, type StatisticsStorageMode } from './statisticsStorage';
 
+export type CategorizedNoteDefaultFolder = 'currentFolder' | 'inbox' | 'lastSelectedFolder' | 'preferCurrentProject';
+
+export type CategorizedNoteFallbackFolder = 'currentFolder' | 'inbox';
+
+export interface CategorizedNoteLastSelectedFolder {
+	id: string;
+	path: string;
+}
+
 export interface NoteNavigatorSettings {
+	categorizedNoteDefaultFolder: CategorizedNoteDefaultFolder;
+	categorizedNoteFallbackFolder: CategorizedNoteFallbackFolder;
+	categorizedNoteLastSelectedFolder: CategorizedNoteLastSelectedFolder | null;
 	categorizedNoteProjectSelector: 'dropdown' | 'listbox';
 	enableDebugLogging: boolean;
 	fadeAttachmentFolders: boolean;
@@ -28,6 +40,9 @@ export interface NoteNavigatorSettings {
 }
 
 export const DEFAULT_SETTINGS: NoteNavigatorSettings = {
+	categorizedNoteDefaultFolder: 'currentFolder',
+	categorizedNoteFallbackFolder: 'currentFolder',
+	categorizedNoteLastSelectedFolder: null,
 	categorizedNoteProjectSelector: 'dropdown',
 	enableDebugLogging: false,
 	fadeAttachmentFolders: false,
@@ -284,6 +299,36 @@ export class NoteNavigatorSettingTab extends PluginSettingTab {
 						desc: 'Choose how to select the project folder. Dropdown is searchable; list box shows multiple items at once.',
 						name: 'Project selector',
 					},
+					{
+						control: {
+							key: 'categorizedNoteDefaultFolder',
+							options: {
+								currentFolder: 'Current folder',
+								inbox: 'Inbox',
+								lastSelectedFolder: 'Last selected folder',
+								preferCurrentProject: 'Prefer current project',
+							},
+							type: 'dropdown',
+						},
+						desc: 'Choose which folder is preselected in the categorized note modal.',
+						name: 'Default folder',
+					},
+					{
+						control: {
+							key: 'categorizedNoteFallbackFolder',
+							options: {
+								currentFolder: 'Current folder',
+								inbox: 'Inbox',
+							},
+							type: 'dropdown',
+						},
+						desc: this.plugin.settings.categorizedNoteDefaultFolder === 'preferCurrentProject'
+							? 'Used instead of Prefer current project when the active note is not inside a project folder.'
+							: 'Used instead of Last selected folder when no folder is stored or it no longer exists.',
+						name: 'Fallback folder',
+						visible: () => this.plugin.settings.categorizedNoteDefaultFolder === 'lastSelectedFolder'
+							|| this.plugin.settings.categorizedNoteDefaultFolder === 'preferCurrentProject',
+					},
 				],
 				type: 'group',
 			},
@@ -363,6 +408,9 @@ export class NoteNavigatorSettingTab extends PluginSettingTab {
 		}
 		if (key === 'removeEmptyFolders') {
 			this.refreshDomState();
+		}
+		if (key === 'categorizedNoteDefaultFolder') {
+			super.update();
 		}
 		return result;
 	}

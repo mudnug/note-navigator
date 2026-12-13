@@ -24,6 +24,9 @@ describe("Note Navigator categorized note modal interactive flows", function () 
             plugin.settings.projectsFolder = "01 🚀 Project";
             plugin.settings.inboxFolder = "00 📥 Inbox/Quicknote";
             plugin.settings.categorizedNoteProjectSelector = "dropdown";
+            plugin.settings.categorizedNoteDefaultFolder = "currentFolder";
+            plugin.settings.categorizedNoteFallbackFolder = "currentFolder";
+            plugin.settings.categorizedNoteLastSelectedFolder = null;
             plugin.settings.showConfirmationPrompt = true;
             await plugin.saveSettings();
         });
@@ -127,6 +130,71 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         return await browser.executeObsidian(({ app }) => app.workspace.getActiveFile()?.path ?? null);
     }
 
+    async function markdownLeafPaths(): Promise<string[]> {
+        return await browser.executeObsidian(({ app }) => {
+            return app.workspace.getLeavesOfType("markdown").map((leaf) => {
+                const view = leaf.view as unknown as { file?: { path: string } };
+                return view.file?.path ?? "";
+            });
+        });
+    }
+
+    async function activeLeafPath(): Promise<string | null> {
+        return await browser.executeObsidian(({ app }) => {
+            const view = app.workspace.activeLeaf?.view as unknown as { file?: { path: string } } | undefined;
+            return view?.file?.path ?? null;
+        });
+    }
+
+    async function setDefaultFolder(value: string): Promise<void> {
+        await browser.executeObsidian(({ app }, target) => {
+            const select = document.querySelector(".qcn-default-folder-select") as HTMLSelectElement | null;
+            if (select) {
+                select.value = target;
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }, value);
+    }
+
+    async function defaultFolderValue(): Promise<string> {
+        return await browser.$(".qcn-default-folder-select").getValue() as string;
+    }
+
+    async function projectInputValue(): Promise<string> {
+        return await browser.$(".qcn-project-input").getValue() as string;
+    }
+
+    async function defaultFolderSettings(): Promise<{ defaultFolder: string; lastSelected: unknown }> {
+        return await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            return {
+                defaultFolder: plugin.settings.categorizedNoteDefaultFolder,
+                lastSelected: plugin.settings.categorizedNoteLastSelectedFolder,
+            };
+        });
+    }
+
+    async function setDefaultFolderSettings(
+        value: string,
+        lastSelected: unknown,
+        fallbackFolder = "currentFolder",
+    ): Promise<void> {
+        await browser.executeObsidian(async ({ app }, args) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            plugin.settings.categorizedNoteDefaultFolder = args.value;
+            plugin.settings.categorizedNoteLastSelectedFolder = args.lastSelected;
+            plugin.settings.categorizedNoteFallbackFolder = args.fallbackFolder;
+            await plugin.saveSettings();
+        }, { fallbackFolder, lastSelected, value });
+    }
+
+    async function inboxFolderPath(): Promise<string> {
+        return await browser.executeObsidian(({ app }) => {
+            const plugin = app.plugins.getPlugin("note-navigator");
+            return `${plugin.settings.inboxFolder}/${new Date().getFullYear()}`;
+        });
+    }
+
     it("derives the title from the body and stops once the title is manually edited", async function () {
         await openModal();
 
@@ -227,6 +295,8 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         const listbox = browser.$(".qcn-project-listbox");
         await listbox.waitForExist({ timeout: 10000 });
         const items = await browser.$$(".qcn-project-listbox-item");
+        const firstItemText = await items[0].getText();
+        expect(firstItemText).toContain("Inbox — ");
         await items[0].click();
         await expect(browser.$(".qcn-project-listbox")).toExist();
     });
@@ -246,17 +316,19 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         });
     });
 
-    it("creates and opens the note in a new tab with Mod+Enter", async function () {
+    it("creates the note and brings its tab to the foreground with Mod+Enter", async function () {
         await openModal();
-        await browser.$(".qcn-title-input").setValue("New Tab Note");
-        await typeBody("Opened in a new tab");
+        await browser.$(".qcn-title-input").setValue("Foreground Note");
+        await typeBody("Opened in a foreground tab");
 
         await pressModalKey({ ctrlKey: true, key: "Enter" });
 
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
         await browser.waitUntil(async function () {
-            return (await activePath()) === "New Tab Note.md";
+            return (await activePath()) === "Foreground Note.md";
         });
-        await expect(browser.$(".qcn-modal")).not.toExist();
+        expect(await activeLeafPath()).toBe("Foreground Note.md");
+        expect(await markdownLeafPaths()).toContain("Foreground Note.md");
     });
 
     it("creates and opens the note in a new tab with Mod+click on Create", async function () {
@@ -272,20 +344,31 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         await expect(browser.$(".qcn-modal")).not.toExist();
     });
 
-    it("creates the note in the background with Mod+Shift+Enter", async function () {
+    it("creates the note in a background tab without changing the active note with Mod+Shift+Enter", async function () {
+        const existingPath = "01 🚀 Project/Alpha/Existing.md";
+        await browser.executeObsidian(async ({ app }, target) => {
+            const file = app.vault.getAbstractFileByPath(target);
+            if (file) await app.workspace.getLeaf("tab").openFile(file, { active: true });
+        }, existingPath);
+        await browser.waitUntil(async function () {
+            return (await activePath()) === existingPath;
+        });
+
         await openModal();
         await browser.$(".qcn-title-input").setValue("Background Note");
         await typeBody("Created in the background");
-        const before = await activePath();
 
         await pressModalKey({ ctrlKey: true, key: "Enter", shiftKey: true });
 
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
         await browser.waitUntil(async function () {
             return await browser.executeObsidian(({ app }) => {
                 return app.vault.getMarkdownFiles().some((file) => file.path.endsWith("Background Note.md"));
             });
         });
-        expect(await activePath()).toBe(before);
+        expect(await markdownLeafPaths()).toContain("Background Note.md");
+        expect(await activePath()).toBe(existingPath);
+        expect(await activeLeafPath()).toBe(existingPath);
     });
 
     it("prepends the project link first line when the note-cleaner API requests it", async function () {
@@ -347,5 +430,166 @@ describe("Note Navigator categorized note modal interactive flows", function () 
             return (window as unknown as { __customValues?: unknown }).__customValues ?? null;
         });
         expect(values).not.toBeNull();
+    });
+
+    it("preselects Inbox when the default folder setting is inbox and creates there", async function () {
+        await setDefaultFolderSettings("inbox", null);
+        const inboxPath = await inboxFolderPath();
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("inbox");
+        expect(await projectInputValue()).toBe(`Inbox — ${inboxPath}`);
+        expect(await browser.executeObsidian(() => {
+            const projectField = document.querySelector(".qcn-project-field");
+            const defaultFolderField = document.querySelector(".qcn-default-folder-field");
+            if (!projectField || !defaultFolderField) return false;
+            return (projectField.compareDocumentPosition(defaultFolderField) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        })).toBe(true);
+
+        await browser.$(".qcn-title-input").setValue("Inbox Preselect Note");
+        await typeBody("Created in inbox");
+        await clickButton(".qcn-buttons", "Create");
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }, prefix) => {
+                return app.vault.getMarkdownFiles().some((file) => file.path.startsWith(prefix + "/") && file.path.endsWith("Inbox Preselect Note.md"));
+            }, inboxPath);
+        });
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+    });
+
+    it("applies a modal default folder change live and persists it on Create", async function () {
+        const inboxPath = await inboxFolderPath();
+        await openModal();
+
+        await setDefaultFolder("inbox");
+        await browser.waitUntil(async function () {
+            return (await projectInputValue()) === `Inbox — ${inboxPath}`;
+        });
+
+        await browser.$(".qcn-title-input").setValue("Inbox Live Note");
+        await typeBody("Created after live change");
+        await clickButton(".qcn-buttons", "Create");
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }, prefix) => {
+                return app.vault.getMarkdownFiles().some((file) => file.path.startsWith(prefix + "/") && file.path.endsWith("Inbox Live Note.md"));
+            }, inboxPath);
+        });
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+        expect((await defaultFolderSettings()).defaultFolder).toBe("inbox");
+
+        await openModal();
+        expect(await defaultFolderValue()).toBe("inbox");
+        expect(await projectInputValue()).toBe(`Inbox — ${inboxPath}`);
+    });
+
+    it("stores the last selected folder in last-selected mode and preselects it on reopen", async function () {
+        await openModal();
+        await setDefaultFolder("lastSelectedFolder");
+        await selectProjectFromDropdown("Alpha");
+
+        await browser.$(".qcn-title-input").setValue("Last Selected Note");
+        await typeBody("Created in Alpha");
+        await clickButton(".qcn-buttons", "Create");
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }) => {
+                return app.vault.getMarkdownFiles().some((file) => file.path === "01 🚀 Project/Alpha/Last Selected Note.md");
+            });
+        });
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+
+        const settings = await defaultFolderSettings();
+        expect(settings.defaultFolder).toBe("lastSelectedFolder");
+        expect(settings.lastSelected).toEqual({ id: "Alpha", path: "01 🚀 Project/Alpha" });
+
+        await openModal();
+        expect(await defaultFolderValue()).toBe("lastSelectedFolder");
+        expect(await projectInputValue()).toContain("01 🚀 Project/Alpha");
+    });
+
+    it("does not persist a modal default folder change when discarding", async function () {
+        await openModal();
+        await setDefaultFolder("inbox");
+        await typeBody("Discarded default folder change");
+
+        await clickButton(".qcn-buttons", "Cancel");
+        await browser.$(".unsaved-changes-buttons").waitForExist({ timeout: 10000 });
+        await clickButton(".unsaved-changes-buttons", "Discard & close");
+        await browser.$(".qcn-modal").waitForExist({ reverse: true, timeout: 10000 });
+
+        const settings = await defaultFolderSettings();
+        expect(settings.defaultFolder).toBe("currentFolder");
+        expect(settings.lastSelected).toBeNull();
+    });
+
+    it("falls back to Current folder in last-selected mode when the stored folder is stale", async function () {
+        await setDefaultFolderSettings("lastSelectedFolder", { id: "Ghost", path: "01 🚀 Project/Ghost" });
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("lastSelectedFolder");
+        expect(await projectInputValue()).toContain("Current folder");
+    });
+
+    it("uses the inbox fallback in last-selected mode when the stored folder is stale", async function () {
+        await setDefaultFolderSettings("lastSelectedFolder", { id: "Ghost", path: "01 🚀 Project/Ghost" }, "inbox");
+        const inboxPath = await inboxFolderPath();
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("lastSelectedFolder");
+        expect(await projectInputValue()).toBe(`Inbox — ${inboxPath}`);
+    });
+
+    it("uses the inbox fallback in prefer-current-project mode when the active note is outside a project folder", async function () {
+        await setDefaultFolderSettings("preferCurrentProject", null, "inbox");
+        const notePath = "00 📥 Inbox/Quicknote/Outside Note.md";
+        await browser.executeObsidian(async ({ app }, target) => {
+            const file = await app.vault.create(target, "");
+            await app.workspace.getLeaf("tab").openFile(file);
+        }, notePath);
+        await browser.waitUntil(async function () {
+            return (await activePath()) === notePath;
+        });
+        const inboxPath = await inboxFolderPath();
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("preferCurrentProject");
+        expect(await projectInputValue()).toBe(`Inbox — ${inboxPath}`);
+    });
+
+    it("preselects the active project in prefer-current-project mode within a project folder", async function () {
+        await setDefaultFolderSettings("preferCurrentProject", null, "currentFolder");
+        const notePath = "01 🚀 Project/Alpha/Existing.md";
+        await browser.executeObsidian(async ({ app }, target) => {
+            const file = app.vault.getAbstractFileByPath(target);
+            if (file) await app.workspace.getLeaf("tab").openFile(file);
+        }, notePath);
+        await browser.waitUntil(async function () {
+            return (await activePath()) === notePath;
+        });
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("preferCurrentProject");
+        expect(await projectInputValue()).toBe("01 🚀 Project/Alpha");
+    });
+
+    it("uses the current folder fallback in prefer-current-project mode outside a project folder", async function () {
+        await setDefaultFolderSettings("preferCurrentProject", null, "currentFolder");
+        const notePath = "00 📥 Inbox/Quicknote/Outside Note.md";
+        await browser.executeObsidian(async ({ app }, target) => {
+            const file = await app.vault.create(target, "");
+            await app.workspace.getLeaf("tab").openFile(file);
+        }, notePath);
+        await browser.waitUntil(async function () {
+            return (await activePath()) === notePath;
+        });
+        const currentFolderPath = await browser.executeObsidian(({ app }) => {
+            return app.fileManager.getNewFileParent(app.workspace.getActiveFile()?.path ?? "").path;
+        });
+        await openModal();
+
+        expect(await defaultFolderValue()).toBe("preferCurrentProject");
+        expect(await projectInputValue()).toBe(`Current folder — ${currentFolderPath}`);
     });
 });

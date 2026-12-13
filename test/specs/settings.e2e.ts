@@ -8,6 +8,9 @@ describe("Note Navigator settings tab and statistics page", function () {
             plugin.settings.removeEmptyFolders = true;
             plugin.settings.protectedFolders = [];
             plugin.settings.statisticsStorageMode = "pluginStorage";
+            plugin.settings.categorizedNoteDefaultFolder = "currentFolder";
+            plugin.settings.categorizedNoteFallbackFolder = "currentFolder";
+            plugin.settings.categorizedNoteLastSelectedFolder = null;
             plugin.settings.numberOfSettingViews = 0;
             plugin.settings.numberOfDeletedFiles = 0;
             plugin.settings.numberOfDeletedFolders = 0;
@@ -40,6 +43,15 @@ describe("Note Navigator settings tab and statistics page", function () {
                 }
                 return el.querySelector(".setting-item-name")?.textContent?.trim() === target;
             }).length;
+        }, name);
+    }
+
+    async function settingDesc(name: string): Promise<string | null> {
+        return await browser.executeObsidian(({ app }, target) => {
+            const items = Array.from(app.setting.contentEl.querySelectorAll(".vertical-tab-content-container .setting-item"));
+            const item = items.find((entry) => entry.querySelector(".setting-item-name")?.textContent?.trim() === target);
+            const desc = item?.querySelector(".setting-item-description");
+            return desc?.textContent?.trim() ?? null;
         }, name);
     }
 
@@ -77,6 +89,18 @@ describe("Note Navigator settings tab and statistics page", function () {
             const item = items.find((entry) => entry.querySelector(".setting-item-name")?.textContent?.trim() === target);
             (item as HTMLElement | undefined)?.click();
         }, name);
+    }
+
+    async function selectDropdown(name: string, value: string): Promise<void> {
+        await browser.executeObsidian(({ app }, args) => {
+            const items = Array.from(app.setting.contentEl.querySelectorAll(".vertical-tab-content-container .setting-item"));
+            const item = items.find((entry) => entry.querySelector(".setting-item-name")?.textContent?.trim() === args.name);
+            const select = item?.querySelector("select") as HTMLSelectElement | null;
+            if (select) {
+                select.value = args.value;
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }, { name, value });
     }
 
     it("increments the SettingViews counter when the settings tab is opened", async function () {
@@ -140,6 +164,73 @@ describe("Note Navigator settings tab and statistics page", function () {
             return await browser.executeObsidian(({ app }) => {
                 return app.plugins.getPlugin("note-navigator").settings.protectedFolders.length === 0;
             });
+        });
+    });
+
+    it("changes and persists the categorized note Default folder setting", async function () {
+        await openSettings();
+        await browser.waitUntil(async function () {
+            return (await itemCount("Default folder")) === 1;
+        });
+
+        await browser.executeObsidian(({ app }) => {
+            const items = Array.from(app.setting.contentEl.querySelectorAll(".vertical-tab-content-container .setting-item"));
+            const item = items.find((entry) => entry.querySelector(".setting-item-name")?.textContent?.trim() === "Default folder");
+            const select = item?.querySelector("select") as HTMLSelectElement | null;
+            if (select) {
+                select.value = "inbox";
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }) => {
+                return app.plugins.getPlugin("note-navigator").settings.categorizedNoteDefaultFolder === "inbox";
+            });
+        });
+    });
+
+    it("changes and persists the categorized note Fallback folder setting", async function () {
+        await openSettings();
+        await selectDropdown("Default folder", "lastSelectedFolder");
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 1;
+        });
+
+        await selectDropdown("Fallback folder", "inbox");
+        await browser.waitUntil(async function () {
+            return await browser.executeObsidian(({ app }) => {
+                return app.plugins.getPlugin("note-navigator").settings.categorizedNoteFallbackFolder === "inbox";
+            });
+        });
+    });
+
+    it("shows the Fallback folder setting only for modes that use it", async function () {
+        await openSettings();
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 0;
+        });
+
+        await selectDropdown("Default folder", "lastSelectedFolder");
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 1;
+        });
+        expect(await settingDesc("Fallback folder")).toContain("Last selected folder");
+
+        await selectDropdown("Default folder", "inbox");
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 0;
+        });
+
+        await selectDropdown("Default folder", "preferCurrentProject");
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 1;
+        });
+        expect(await settingDesc("Fallback folder")).toContain("Prefer current project");
+
+        await selectDropdown("Default folder", "currentFolder");
+        await browser.waitUntil(async function () {
+            return (await itemCount("Fallback folder")) === 0;
         });
     });
 

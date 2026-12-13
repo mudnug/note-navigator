@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App, Editor } from 'obsidian';
 import { notices } from 'obsidian';
 
@@ -6,12 +6,49 @@ import { createNoteNavigatorAPI } from '../../src/api';
 import NoteNavigator from '../../src/main';
 import { ProtectedFolderIcons } from '../../src/protectedFolderIcons';
 import { scrollToEndAndBeyond } from '../../src/scrollHelper';
-import { DEFAULT_SETTINGS, NoteNavigatorSettingTab } from '../../src/settings';
+import { DEFAULT_SETTINGS, NoteNavigatorSettingTab, type CategorizedNoteDefaultFolder } from '../../src/settings';
 import { createMockFolder } from './helpers';
+
+type SettingItemShape = {
+	control?: {
+		key?: string;
+		options?: Record<string, string>;
+		type?: string;
+	};
+	desc?: string;
+	name?: string;
+	visible?: boolean | (() => boolean);
+};
+
+function getCategorizedSettingItems(settings: Partial<typeof DEFAULT_SETTINGS>): SettingItemShape[] {
+	const plugin = { settings: { ...DEFAULT_SETTINGS, ...settings } } as unknown as NoteNavigator;
+	const tab = new NoteNavigatorSettingTab({} as App, plugin);
+	const groups = tab.getSettingDefinitions() as unknown as Array<{ items?: SettingItemShape[] }>;
+	return groups.flatMap((group) => group.items ?? []);
+}
+
+function fallbackVisibleFor(mode: CategorizedNoteDefaultFolder): boolean {
+	const fallback = getCategorizedSettingItems({ categorizedNoteDefaultFolder: mode })
+		.find((item) => item.name === 'Fallback folder');
+	if (!fallback) throw new Error('Fallback folder setting is missing');
+	return typeof fallback.visible === 'function' ? fallback.visible() : fallback.visible === true;
+}
 
 describe('API, Settings, ProtectedFolderIcons, and ScrollHelper', () => {
 	beforeEach(() => {
 		notices.length = 0;
+		vi.stubGlobal('createFragment', (cb: (el: unknown) => void) => {
+			const el = {
+				append: () => {},
+				createEl: () => ({ addClass: () => {}, setAttr: () => {} }),
+			};
+			cb(el);
+			return el;
+		});
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
 	});
 
 	it('throws when NoteNavigatorAPI is called before initialization', () => {
@@ -53,6 +90,45 @@ describe('API, Settings, ProtectedFolderIcons, and ScrollHelper', () => {
 
 		getPlugin.mockReturnValue({ api: { apiVersion: 1, shouldAddProjectLinkFirstLine: () => true } });
 		expect(check()).toBe(true);
+	});
+
+	it('defaults categorized note default and fallback folders to current folder with no last selected folder', () => {
+		expect(DEFAULT_SETTINGS.categorizedNoteDefaultFolder).toBe('currentFolder');
+		expect(DEFAULT_SETTINGS.categorizedNoteFallbackFolder).toBe('currentFolder');
+		expect(DEFAULT_SETTINGS.categorizedNoteLastSelectedFolder).toBeNull();
+	});
+
+	it('defines a single fallback dropdown limited to the two fallback folders', () => {
+		const items = getCategorizedSettingItems({});
+		const fallbackItems = items.filter((item) => item.control?.key?.toLowerCase().includes('fallback'));
+
+		expect(fallbackItems).toHaveLength(1);
+		expect(fallbackItems[0].name).toBe('Fallback folder');
+		expect(fallbackItems[0].control?.key).toBe('categorizedNoteFallbackFolder');
+		expect(fallbackItems[0].control?.options).toEqual({ currentFolder: 'Current folder', inbox: 'Inbox' });
+	});
+
+	it('shows the Fallback folder setting only for default modes that use it', () => {
+		const modesThatUseFallback = ['lastSelectedFolder', 'preferCurrentProject'];
+		const modesThatIgnoreFallback = ['currentFolder', 'inbox'];
+
+		for (const mode of modesThatUseFallback) {
+			expect(fallbackVisibleFor(mode as CategorizedNoteDefaultFolder)).toBe(true);
+		}
+		for (const mode of modesThatIgnoreFallback) {
+			expect(fallbackVisibleFor(mode as CategorizedNoteDefaultFolder)).toBe(false);
+		}
+	});
+
+	it('describes the Fallback folder relative to the selected default folder', () => {
+		const fallbackDesc = (mode: CategorizedNoteDefaultFolder) =>
+			getCategorizedSettingItems({ categorizedNoteDefaultFolder: mode })
+				.find((item) => item.name === 'Fallback folder')?.desc;
+
+		expect(fallbackDesc('lastSelectedFolder')).toContain('Last selected folder');
+		expect(fallbackDesc('preferCurrentProject')).toContain('Prefer current project');
+		expect(fallbackDesc('lastSelectedFolder')).not.toContain('Prefer current project');
+		expect(fallbackDesc('preferCurrentProject')).not.toContain('Last selected folder');
 	});
 
 	it('formats statistics keys to sentence case', () => {
