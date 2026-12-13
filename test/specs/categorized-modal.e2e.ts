@@ -195,6 +195,19 @@ describe("Note Navigator categorized note modal interactive flows", function () 
         });
     }
 
+    async function openOrCreateNote(notePath: string): Promise<void> {
+        // Folders may be missing from the fixture (git does not track empty
+        // directories), so create them before writing the note.
+        await browser.executeObsidian(async ({ app }, target) => {
+            const folderPath = target.split("/").slice(0, -1).join("/");
+            if (folderPath && !app.vault.getAbstractFileByPath(folderPath)) {
+                await app.vault.createFolder(folderPath);
+            }
+            const file = app.vault.getFileByPath(target) ?? await app.vault.create(target, "");
+            await app.workspace.getLeaf("tab").openFile(file);
+        }, notePath);
+    }
+
     it("derives the title from the body and stops once the title is manually edited", async function () {
         await openModal();
 
@@ -544,10 +557,7 @@ describe("Note Navigator categorized note modal interactive flows", function () 
     it("uses the inbox fallback in prefer-current-project mode when the active note is outside a project folder", async function () {
         await setDefaultFolderSettings("preferCurrentProject", null, "inbox");
         const notePath = "00 📥 Inbox/Quicknote/Outside Note.md";
-        await browser.executeObsidian(async ({ app }, target) => {
-            const file = await app.vault.create(target, "");
-            await app.workspace.getLeaf("tab").openFile(file);
-        }, notePath);
+        await openOrCreateNote(notePath);
         await browser.waitUntil(async function () {
             return (await activePath()) === notePath;
         });
@@ -577,10 +587,7 @@ describe("Note Navigator categorized note modal interactive flows", function () 
     it("uses the current folder fallback in prefer-current-project mode outside a project folder", async function () {
         await setDefaultFolderSettings("preferCurrentProject", null, "currentFolder");
         const notePath = "00 📥 Inbox/Quicknote/Outside Note.md";
-        await browser.executeObsidian(async ({ app }, target) => {
-            const file = await app.vault.create(target, "");
-            await app.workspace.getLeaf("tab").openFile(file);
-        }, notePath);
+        await openOrCreateNote(notePath);
         await browser.waitUntil(async function () {
             return (await activePath()) === notePath;
         });
