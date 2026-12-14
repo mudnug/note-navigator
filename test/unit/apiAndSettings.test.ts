@@ -51,13 +51,58 @@ describe('API, Settings, ProtectedFolderIcons, and ScrollHelper', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('throws when NoteNavigatorAPI is called before initialization', () => {
+	it('throws when NoteNavigatorAPI is called before initialization', async () => {
 		const api = createNoteNavigatorAPI();
 		expect(api.apiVersion).toBe(1);
 		expect(() => api.openCategorizedNoteModal()).toThrow('Note Navigator API is not initialized.');
+		await expect(api.openNextNoteInActiveFolder()).rejects.toThrow('Note Navigator API is not initialized.');
+		await expect(api.openPreviousNoteInActiveFolder()).rejects.toThrow('Note Navigator API is not initialized.');
 		expect(() =>
 			api.registerCategorizedNoteModalButton({ id: 'x', onClick: () => {}, text: 'X' }),
 		).toThrow('Note Navigator API is not initialized.');
+	});
+
+	it('initializes and resets same-folder navigation API methods on unload', async () => {
+		const first = { extension: 'md', path: 'Folder/1.md' };
+		const second = { extension: 'md', path: 'Folder/2.md' };
+		const previous = { extension: 'md', path: 'Folder/0.md' };
+		const openFile = vi.fn(async () => {});
+		const trigger = vi.fn();
+		const cleanupCallbacks: Array<() => void> = [];
+		const getAdjacentFileInFolder = vi.fn((_file: unknown, direction: 'next' | 'prev'): typeof second | null =>
+			direction === 'next' ? second : previous,
+		);
+		const plugin = new NoteNavigator(
+			{
+				workspace: {
+					getActiveFile: () => first,
+					getLeaf: () => ({ openFile }),
+					trigger,
+				},
+			} as unknown as App,
+			{ id: 'note-navigator' } as never,
+		);
+		(plugin as unknown as { fileHelper: unknown }).fileHelper = {
+			getAdjacentFileInFolder,
+		};
+		plugin.register = (callback: () => void) => cleanupCallbacks.push(callback);
+		(plugin as unknown as { initializePublicAPI: () => void }).initializePublicAPI();
+
+		expect(trigger).toHaveBeenCalledWith('note-navigator:api-ready', plugin.api);
+		await expect(plugin.api.openNextNoteInActiveFolder()).resolves.toBe(second);
+		await expect(plugin.api.openPreviousNoteInActiveFolder()).resolves.toBe(previous);
+		expect(getAdjacentFileInFolder).toHaveBeenNthCalledWith(1, first, 'next');
+		expect(getAdjacentFileInFolder).toHaveBeenNthCalledWith(2, first, 'prev');
+		expect(openFile).toHaveBeenNthCalledWith(1, second);
+		expect(openFile).toHaveBeenNthCalledWith(2, previous);
+
+		getAdjacentFileInFolder.mockReturnValue(null);
+		await expect(plugin.api.openNextNoteInActiveFolder()).resolves.toBeNull();
+		expect(openFile).toHaveBeenCalledTimes(2);
+
+		cleanupCallbacks.forEach((cleanup) => cleanup());
+		await expect(plugin.api.openNextNoteInActiveFolder()).rejects.toThrow('Note Navigator API is not initialized.');
+		await expect(plugin.api.openPreviousNoteInActiveFolder()).rejects.toThrow('Note Navigator API is not initialized.');
 	});
 
 	it('validates and unregisters custom categorized note modal buttons', () => {

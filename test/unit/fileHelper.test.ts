@@ -71,6 +71,22 @@ describe('FileHelper', () => {
 		});
 	});
 
+	describe('getAdjacentFileInFolder', () => {
+		it('navigates forward and backward without wrapping at folder boundaries', () => {
+			const root = createMockFolder('');
+			const folder = createMockFolder('Folder', root);
+			const first = createMockFile('Folder/1.md', folder);
+			const second = createMockFile('Folder/2.md', folder);
+			const third = createMockFile('Folder/3.md', folder);
+			const helper = new FileHelper(makeApp(root), settings);
+
+			expect(helper.getAdjacentFileInFolder(first, 'next')).toBe(second);
+			expect(helper.getAdjacentFileInFolder(second, 'prev')).toBe(first);
+			expect(helper.getAdjacentFileInFolder(third, 'next')).toBeNull();
+			expect(helper.getAdjacentFileInFolder(first, 'prev')).toBeNull();
+		});
+	});
+
 	describe('folder emptiness helpers', () => {
 		it('isFolderCurrentlyEmpty checks direct files and folders', () => {
 			const root = createMockFolder('');

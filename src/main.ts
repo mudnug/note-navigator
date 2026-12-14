@@ -691,9 +691,17 @@ export default class NoteNavigator extends Plugin {
 
 	private initializePublicAPI(): void {
 		this.api.openCategorizedNoteModal = (initialValues) => this.openCategorizedNoteModal(initialValues);
+		this.api.openNextNoteInActiveFolder = () => this.openAdjacentNoteInActiveFolder("next");
+		this.api.openPreviousNoteInActiveFolder = () => this.openAdjacentNoteInActiveFolder("prev");
 		this.api.registerCategorizedNoteModalButton = (button) => this.registerCategorizedNoteModalButton(button);
 		this.register(() => {
 			this.api.openCategorizedNoteModal = () => {
+				throw new Error('Note Navigator API is not initialized.');
+			};
+			this.api.openNextNoteInActiveFolder = async () => {
+				throw new Error('Note Navigator API is not initialized.');
+			};
+			this.api.openPreviousNoteInActiveFolder = async () => {
 				throw new Error('Note Navigator API is not initialized.');
 			};
 			this.api.registerCategorizedNoteModalButton = () => {
@@ -701,6 +709,17 @@ export default class NoteNavigator extends Plugin {
 			};
 		});
 		(this.app.workspace as WorkspaceWithConfigChange).trigger('note-navigator:api-ready', this.api);
+	}
+
+	private async openAdjacentNoteInActiveFolder(direction: "next" | "prev"): Promise<TFile | null> {
+		const activeFile = this.app.workspace.getActiveFile();
+		if (!activeFile) return null;
+
+		const target = this.fileHelper.getAdjacentFileInFolder(activeFile, direction);
+		if (!target) return null;
+
+		await this.app.workspace.getLeaf().openFile(target);
+		return target;
 	}
 
 	private registerCategorizedNoteModalButton(button: CategorizedNoteModalButton): () => void {

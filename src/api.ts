@@ -1,3 +1,5 @@
+import type { TFile } from 'obsidian';
+
 export interface CategorizedNoteValues {
 	title: string;
 	details: string;
@@ -18,6 +20,10 @@ export interface CategorizedNoteInitialValues {
 export interface NoteNavigatorAPI {
 	apiVersion: 1;
 	openCategorizedNoteModal(initialValues?: CategorizedNoteInitialValues): void;
+	/** Opens and returns the next Markdown note in the active note's folder, or null at the folder boundary. */
+	openNextNoteInActiveFolder(): Promise<TFile | null>;
+	/** Opens and returns the previous Markdown note in the active note's folder, or null at the folder boundary. */
+	openPreviousNoteInActiveFolder(): Promise<TFile | null>;
 	registerCategorizedNoteModalButton(button: CategorizedNoteModalButton): () => void;
 }
 
@@ -25,6 +31,12 @@ export function createNoteNavigatorAPI(): NoteNavigatorAPI {
 	return {
 		apiVersion: 1,
 		openCategorizedNoteModal: () => {
+			throw new Error('Note Navigator API is not initialized.');
+		},
+		openNextNoteInActiveFolder: async () => {
+			throw new Error('Note Navigator API is not initialized.');
+		},
+		openPreviousNoteInActiveFolder: async () => {
 			throw new Error('Note Navigator API is not initialized.');
 		},
 		registerCategorizedNoteModalButton: () => {

@@ -104,13 +104,7 @@ export class FileHelper {
 		);
 
 		if (scope === 'activeFolder') {
-			const parent = currentFile.parent;
-			if (!parent) return null;
-			const files = folderFiles(parent);
-			const currentIndex = files.findIndex(file => file.path === currentFile.path);
-			if (currentIndex === -1 || files.length === 0) return null;
-			const offset = direction === "next" ? 1 : -1;
-			return files[(currentIndex + offset + files.length) % files.length];
+			return this.getAdjacentFileInActiveFolder(currentFile, direction, true);
 		}
 
 		const files: TFile[] = [];
@@ -127,6 +121,30 @@ export class FileHelper {
 		if (currentIndex === -1 || files.length === 0) return null;
 		const offset = direction === "next" ? 1 : -1;
 		return files[(currentIndex + offset + files.length) % files.length];
+	}
+
+	getAdjacentFileInFolder(currentFile: TFile, direction: "next" | "prev"): TFile | null {
+		return this.getAdjacentFileInActiveFolder(currentFile, direction, false);
+	}
+
+	private getAdjacentFileInActiveFolder(
+		currentFile: TFile,
+		direction: "next" | "prev",
+		wrapAtBoundary: boolean,
+	): TFile | null {
+		const parent = currentFile.parent;
+		if (!parent) return null;
+		const files = this.sortFiles(
+			parent.children.filter((child): child is TFile => child instanceof TFile && child.extension === "md"),
+		);
+		const currentIndex = files.findIndex(file => file.path === currentFile.path);
+		if (currentIndex === -1 || files.length === 0) return null;
+
+		const nextIndex = currentIndex + (direction === "next" ? 1 : -1);
+		if (wrapAtBoundary) {
+			return files[(nextIndex + files.length) % files.length];
+		}
+		return files[nextIndex] ?? null;
 	}
 
 }

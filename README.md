@@ -95,6 +95,13 @@ Command palette and hotkey assignment interface for Note Navigator commands.
 ### Navigation
 - **Navigation Scope:** Choose between navigating within the **entire vault** or the **active folder**.
 
+### Plugin API
+Other plugins can use Note Navigator's public API (`apiVersion: 1`) to navigate within the active note's folder:
+
+- `openNextNoteInActiveFolder()` and `openPreviousNoteInActiveFolder()` open and return the adjacent Markdown note, or return `null` when there is no active note or the requested direction reaches a folder boundary.
+- Access the API from the loaded plugin instance at `app.plugins.getPlugin('note-navigator').api`.
+- These API methods do not wrap at folder boundaries. The existing navigation commands retain their configured scope and active-folder wrap behavior.
+
 ### File Explorer
 - **Fade attachment folders:** Make attachment folders less noticeable in the file explorer.
 
